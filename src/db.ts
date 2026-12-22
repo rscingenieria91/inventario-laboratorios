@@ -1,6 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './nucleo/codigos'
-import { planificar, type FilaDestino, type Plan } from './nucleo/actualizar'
+import { planificar, type FilaDestino, type Plan, type TipoLista } from './nucleo/actualizar'
 import type { FilaBien } from './nucleo/importar'
 
 /** `mod`: momento del último cambio (gana el más reciente). `sinc`: 0 = falta enviarlo a la hoja. */
@@ -187,14 +187,14 @@ export async function importarBienes(labId: string, filas: FilaBien[]): Promise<
 }
 
 /**
- * Aplica una lista actualizada de Patrimonio: la lista manda sobre los datos y el laboratorio asignado.
+ * Aplica una lista, sea la oficial de Patrimonio o la propia con más detalle (ver TipoLista).
  * No borra nada; los campos vacíos de la lista no borran lo que se había anotado.
  */
-export async function actualizarConLista(filas: FilaDestino[]): Promise<Plan> {
+export async function actualizarConLista(filas: FilaDestino[], tipo: TipoLista): Promise<Plan> {
   return db.transaction('rw', [db.bienes, db.verificaciones, db.campanias], async () => {
     const campaniaId = (await campaniaActual()).id
     const todos = await db.bienes.toArray()
-    const plan = planificar(todos, filas)
+    const plan = planificar(todos, filas, tipo)
     const ids = new Set(todos.map((b) => b.id))
     const guardar = new Map<string, Bien>()
     plan.nuevos.forEach(({ bien, labId }, i) => {
@@ -204,7 +204,7 @@ export async function actualizarConLista(filas: FilaDestino[]): Promise<Plan> {
       guardar.set(id, local<Bien>({ ...bien, id, clave, labId, origen: 'lista', campaniaId, creado: Date.now() + i }))
     })
     for (const { previo, labId, campos } of [...plan.cambios, ...plan.movidos]) {
-      guardar.set(previo.id, { ...previo, ...campos, labId, origen: 'lista', clave: claveCodigo(campos.codigo ?? previo.codigo), ...cambiado() })
+      guardar.set(previo.id, { ...previo, ...campos, labId, origen: tipo === 'patrimonio' ? 'lista' : previo.origen, clave: claveCodigo(campos.codigo ?? previo.codigo), ...cambiado() })
     }
     for (const b of plan.adoptados) if (!guardar.has(b.id)) guardar.set(b.id, { ...b, origen: 'lista', ...cambiado() })
     await db.bienes.bulkPut([...guardar.values()])

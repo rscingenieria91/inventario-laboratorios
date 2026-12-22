@@ -46,6 +46,12 @@ describe('etiquetas con QR', () => {
 })
 
 describe('lectura de listas', () => {
+  it('lee el formato de Patrimonio (IDBIEN)', () => {
+    const r = leerFilas([[null, 'IDBIEN', 'DESCRIPCION', 'RESPONSABLE', 'AMBIENTE', 'AMBIENTE DETALLE'],
+      [null, 210000000085, 'BOMBA MAGNETICA - :', 'X', '001LA3101', 'TALLER ING - 101']])!
+    expect(r.bienes[0]).toMatchObject({ codigo: '210000000085', descripcion: 'BOMBA MAGNETICA' })
+    expect(r.ubicaciones).toEqual(['001LA3101'])
+  })
   it('lee la columna de ambiente de una lista general sin confundirla con el código', () => {
     const r = leerFilas([
       ['COD. AMBIENTE', 'NOMBRE AMBIENTE', 'CODIGO PATRIMONIAL', 'DESCRIPCION'],
@@ -104,6 +110,14 @@ describe('lista actualizada', () => {
     expect(p.nuevos.map((n) => n.bien.codigo)).toEqual(['672275190009'])
     expect(p.ausentes.map((b) => b.id)).toEqual(['5', '6'])
     expect(p.parecidos).toEqual([])
+  })
+  it('la lista de Patrimonio respeta la descripción propia y la propia no mueve ni da faltantes', () => {
+    const r = [reg('1', { descripcion: 'COCINA A GAS CON HORNO' }), reg('2')]
+    const p = planificar(r, [fila(r[0], 'a', { descripcion: 'COCINA A GAS', estado: '' }), fila(r[1])])
+    expect([p.cambios.length, p.iguales, p.conservadas.map((c) => c.lista)]).toEqual([0, 2, ['COCINA A GAS']])
+    const d = planificar(r, [fila(r[0], 'b', { descripcion: 'COCINA', estado: 'MALO' })], 'detalle')
+    expect(d.cambios[0].campos).toEqual({ descripcion: 'COCINA', estado: 'MALO' })
+    expect([d.movidos.length, d.ausentes.length]).toEqual([0, 0])
   })
   it('avisa de un bien que parece reetiquetado', () => {
     const r = [reg('1', { serie: 'SN-4401' }), reg('2')]

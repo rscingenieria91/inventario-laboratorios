@@ -33,7 +33,7 @@ export const texto = (v: unknown): string => {
 
 type Campo = keyof FilaBien | 'ubicacion'
 const COLUMNAS: [Campo, RegExp][] = [
-  ['codigo', /^cod(?!.*(amb|ubic|local|lab))/],
+  ['codigo', /^(cod(?!.*(amb|ubic|local|lab))|id ?bien)/],
   ['descripcion', /^(descripcion|denominacion|nombre(?!.*(amb|lab|local|ubic))|bien|activo)/],
   ['ubicacion', /^(ambiente|ubicacion|local|cod.*(amb|ubic|local))/],
   ['estado', /^estado/],
@@ -73,7 +73,8 @@ export function leerFilas(filas: unknown[][]): Lectura | null {
       const c = enc.mapa[k]
       return c === undefined ? '' : texto(f[c])
     }
-    const descripcion = de('descripcion').replace(/\s+/g, ' ')
+    // Patrimonio deja un « - :» suelto cuando el bien no tiene detalle.
+    const descripcion = de('descripcion').replace(/\s+/g, ' ').replace(/\s*-\s*:?\s*$/, '')
     const codigo = limpiarCodigo(de('codigo'))
     if (!descripcion) {
       if (codigo) omitidas.push({ fila: i + 1, motivo: `Código ${codigo} sin descripción` })
@@ -94,7 +95,7 @@ export function leerFilas(filas: unknown[][]): Lectura | null {
     bienes.push({
       codigo,
       descripcion,
-      estado: de('estado').replace(/^(\d)\.0$/, '$1'),
+      estado: de('estado').replace(/^(\d)\.0$/, '$1').toUpperCase(),
       marca: de('marca'),
       modelo: de('modelo'),
       serie: de('serie'),

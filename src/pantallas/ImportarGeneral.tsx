@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useInventario } from '../datos'
-import { actualizarConLista, type Lab } from '../db'
-import { planificar, type Plan } from '../nucleo/actualizar'
+import { actualizarConLista, type Bien, type Lab } from '../db'
+import { planificar, type Plan, type TipoLista } from '../nucleo/actualizar'
 import { claveCodigo, labDeUbicacion } from '../nucleo/codigos'
 import { leerExcel } from '../nucleo/excel'
 import type { FilaBien } from '../nucleo/importar'
@@ -20,6 +20,7 @@ function Cambios({ plan, num }: { plan: Plan; num: (id: string) => string }) {
     { titulo: 'Nuevos', items: plan.nuevos.map((n) => `${num(n.labId)}: ${n.bien.descripcion} (${cod(n.bien.codigo)})`) },
     { titulo: 'Con datos distintos', nota: 'Quedan los datos de la lista.', items: plan.cambios.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). ` +
       Object.entries(c.campos).map(([k, v]) => `${CAMPO[k as keyof FilaBien]}: ${c.previo[k as keyof FilaBien] || 'vacío'} → ${v}`).join('; ')) },
+    { titulo: 'Descripciones tuyas que se mantienen', nota: 'Patrimonio las escribe distinto; queda la tuya.', items: plan.conservadas.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). En la lista: ${c.lista}`) },
     { titulo: 'Cambian de laboratorio', items: plan.movidos.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}): del ${num(c.previo.labId)} al ${num(c.labId)}`) },
     { titulo: 'Ya no figuran en la lista', nota: 'Se conservan. Si alguno se dio de baja, elimínalo desde su ficha.', items: plan.ausentes.map((b) => `${num(b.labId)}: ${b.descripcion} (${cod(b.codigo)})`) },
     { titulo: 'Posibles duplicados', alerta: true, nota: 'Uno nuevo y uno que ya no figura parecen el mismo bien. Quizá se le cambió el código.',
@@ -39,24 +40,42 @@ function Cambios({ plan, num }: { plan: Plan; num: (id: string) => string }) {
 
 interface Fila { bien: FilaBien; ubicacion: string; hoja: string; lab?: Lab }
 
-/** Reparte una lista de Patrimonio (de uno o varios ambientes) entre los laboratorios, según su ambiente. */
-function repartir(hojas: Hojas, labs: Lab[]) {
+/**
+ * Reparte una lista entre los laboratorios. La de Patrimonio trae el ambiente de cada bien (o una hoja
+ * por laboratorio). Si no lo trae es una lista propia: cada bien va donde ya está registrado y los que
+ * faltan, al laboratorio de la mayoría de los bienes de su hoja.
+ */
+function repartir(hojas: Hojas, labs: Lab[], bienes: Bien[]) {
+  const registrado = new Map(bienes.filter((b) => b.clave).map((b) => [b.clave, b.labId]))
+  let tipo: TipoLista = 'patrimonio'
   const filas: Fila[] = []
   const vistos = new Set<string>()
   let repetidos = 0
   for (const { hoja, lectura } of hojas) {
     // Sin columna de ambiente, el nombre de la hoja puede indicarlo ("504", "001LA3507"…).
     const conColumna = lectura.ubicaciones.some(Boolean)
-    const labHoja = conColumna ? undefined : labDeUbicacion(hoja, labs)
+    let labHoja = conColumna ? undefined : labDeUbicacion(hoja, labs)
+    const propia = !conColumna && !labHoja
+    if (propia) {
+      tipo = 'detalle'
+      const cuenta = new Map<string, number>()
+      for (const b of lectura.bienes) {
+        const l = registrado.get(claveCodigo(b.codigo))
+        if (l) cuenta.set(l, (cuenta.get(l) ?? 0) + 1)
+      }
+      const [mayor] = [...cuenta].sort((a, b) => b[1] - a[1])
+      labHoja = mayor && labs.find((l) => l.id === mayor[0])
+    }
     lectura.bienes.forEach((bien, i) => {
       const clave = claveCodigo(bien.codigo)
       if (clave && vistos.has(clave)) return void repetidos++
       if (clave) vistos.add(clave)
       const ubicacion = lectura.ubicaciones[i]
-      filas.push({ bien, ubicacion, hoja, lab: ubicacion ? labDeUbicacion(ubicacion, labs) : labHoja })
+      filas.push({ bien, ubicacion, hoja, lab: ubicacion ? labDeUbicacion(ubicacion, labs)
+        : (propia && labs.find((l) => l.id === registrado.get(clave))) || labHoja })
     })
   }
-  return { filas, repetidos }
+  return { filas, repetidos, tipo }
 }
 
 export default function ImportarGeneral() {
@@ -65,7 +84,7 @@ export default function ImportarGeneral() {
   const [destinoSin, setDestinoSin] = useState('')
   const [listo, setListo] = useState<Plan | null>(null)
   const { ocupado, error, correr } = useTarea()
-  const reparto = useMemo(() => (inv && hojas.length ? repartir(hojas, inv.labs) : null), [hojas, inv])
+  const reparto = useMemo(() => (inv && hojas.length ? repartir(hojas, inv.labs, inv.bienes) : null), [hojas, inv])
   if (!inv) return null
 
   const abrir = (f?: File) => f && correr(async () => {
@@ -73,7 +92,7 @@ export default function ImportarGeneral() {
     const h = await f.arrayBuffer().then(leerExcel).catch(() => {
       throw new Error('No se pudo abrir el archivo. Debe ser .xlsx; si es .xls, ábrelo en Excel y usa «Guardar como» .xlsx.')
     })
-    if (!h.length) throw new Error('No encontré una tabla con columnas CODIGO y DESCRIPCION en ese archivo.')
+    if (!h.length) throw new Error('No encontré una tabla con columnas de código (CODIGO o IDBIEN) y DESCRIPCION en ese archivo.')
     setHojas(h)
   })
 
@@ -86,7 +105,7 @@ export default function ImportarGeneral() {
     ...filas.filter((f) => f.lab).map((f) => ({ bien: f.bien, labId: f.lab!.id })),
     ...(destinoSin ? sinUbicacion.map((f) => ({ bien: f.bien, labId: destinoSin })) : []),
   ]
-  const plan = aCargar.length ? planificar(inv.bienes, aCargar) : null
+  const plan = aCargar.length ? planificar(inv.bienes, aCargar, reparto!.tipo) : null
   const otrosAmbientes = [...new Set(otros.map((f) => f.ubicacion))]
 
   return (
@@ -100,13 +119,18 @@ export default function ImportarGeneral() {
           </div>
         ) : (
           <>
-            <p>Elige la lista de Patrimonio (.xlsx) con las columnas CODIGO, DESCRIPCION y AMBIENTE (o UBICACIÓN). Cada bien se asigna al laboratorio de su ambiente, por ejemplo 001LA3507 → 504. Si la lista tiene una hoja por laboratorio, basta con que la hoja se llame con su número o su ambiente.</p>
-            <p className="nota">Si un bien ya existe, se actualizan sus datos y su laboratorio con los de la lista. No se borra nada ni se pierden las verificaciones.</p>
+            <p>Elige un Excel (.xlsx). Hay dos tipos y la app los distingue sola:</p>
+            <ul className="tipos">
+              <li><b>Lista de Patrimonio</b>, con el ambiente de cada bien. Define qué bienes hay y en qué laboratorio están.</li>
+              <li><b>Tu lista con más detalle</b>, sin ambiente. Completa estado, marca, serie, uso y observaciones de los bienes ya cargados.</li>
+            </ul>
+            <p className="nota">No se borra nada ni se pierden las verificaciones. Antes de cargar verás qué cambia.</p>
             <label className="boton ancho">{ocupado ? 'Leyendo…' : reparto ? 'Elegir otro archivo' : 'Elegir archivo'}
               <input type="file" accept=".xlsx" className="oculto" disabled={ocupado} onChange={(e) => { void abrir(e.target.files?.[0]); e.target.value = '' }} /></label>
             {error && <p className="aviso mal" role="alert">{error}</p>}
             {reparto && (
               <>
+                <p className="aviso ok">{reparto.tipo === 'patrimonio' ? 'Es una lista de Patrimonio: tus detalles y descripciones se mantienen.' : 'Es una lista propia: completa los datos y no mueve bienes de laboratorio.'}</p>
                 <ul className="lista">
                   {porLab.map(({ lab, filas: fs }) => (
                     <li key={lab.id}><details className="reparto"><summary><b>{lab.numero}</b> {lab.nombre}<span>{fs.length}</span></summary>
@@ -117,7 +141,7 @@ export default function ImportarGeneral() {
                   <p>{otrosAmbientes.slice(0, 40).join(', ')}{otrosAmbientes.length > 40 ? '…' : ''}</p></details>}
                 {sinUbicacion.length > 0 && (
                   <div className="aviso">
-                    <p>{sinUbicacion.length} bienes no indican ambiente.</p>
+                    <p>{sinUbicacion.length} bienes no indican ambiente.{reparto.tipo === 'detalle' && !inv.bienes.length && ' Carga primero la lista de Patrimonio: así se ubican solos por su código.'}</p>
                     <label>Cargarlos en<select value={destinoSin} onChange={(e) => setDestinoSin(e.target.value)}>
                       <option value="">No cargarlos</option>
                       {inv.labs.map((l) => <option key={l.id} value={l.id}>{l.numero} {l.nombre}</option>)}
@@ -135,7 +159,7 @@ export default function ImportarGeneral() {
       </main>
       {(reparto || listo) && <footer className="pie">
         {listo ? <button className="principal" onClick={() => ir('')}>Ver laboratorios</button>
-          : <button className="principal" disabled={ocupado || !aCargar.length} onClick={() => correr(async () => setListo(await actualizarConLista(aCargar)))}>Cargar {aCargar.length} bienes</button>}
+          : <button className="principal" disabled={ocupado || !aCargar.length} onClick={() => correr(async () => setListo(await actualizarConLista(aCargar, reparto!.tipo)))}>Cargar {aCargar.length} bienes</button>}
       </footer>}
     </>
   )

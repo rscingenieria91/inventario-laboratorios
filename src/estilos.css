@@ -273,3 +273,4 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 .cambios > .nota { padding: 10px 12px; }
 .cambios li { display: block; overflow-wrap: anywhere; }
 .cambios .alerta summary { color: var(--alerta); font-weight: 600; }
+.tipos { display: grid; gap: 6px; padding-left: 20px; list-style: disc; }
