@@ -280,7 +280,7 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 
 /* Estado físico del equipo: cuadrito de color, para no confundirlo con la situación (punto redondo) */
 .equipo { --c: var(--tenue); }
-.equipo.funcional { --c: var(--ok); }
+.equipo.bueno { --c: var(--ok); }
 .equipo.regular { --c: #d99a1c; }
 .equipo.malo { --c: var(--mal); }
 .equipo.obsoleto { --c: #7d6bb5; }

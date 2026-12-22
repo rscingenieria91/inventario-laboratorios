@@ -114,7 +114,7 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
           <div className="dos">
             <label>Estado<select value={d.estado} onChange={(e) => setD({ ...d, estado: e.target.value })}>
               {!GRUPOS.some((g) => g.valor === d.estado) && <option value={d.estado}>{d.estado}</option>}
-              {GRUPOS.map((g) => <option key={g.id} value={g.valor}>{g.valor ? `${g.nombre} (${g.valor})` : g.nombre}</option>)}</select></label>
+              {GRUPOS.map((g) => <option key={g.id} value={g.valor}>{g.nombre}</option>)}</select></label>
             <label>Laboratorio<select value={d.labId} onChange={(e) => setD({ ...d, labId: e.target.value })}>
               {inv.labs.map((l) => <option key={l.id} value={l.id}>{l.numero} {l.nombre}</option>)}</select></label>
             {campo('marca', 'Marca')}{campo('modelo', 'Modelo')}

@@ -144,7 +144,7 @@ describe('situación y reporte', () => {
   })
   it('agrupa los estados del equipo aunque se escriban distinto', () => {
     expect(['Bueno', 'REGULAR (ANTIGÚEDAD MAYOR A 10 AÑOS)', 'INOPERATIVO', 'MALO', 'OBSOLETO/BAJA', ''].map(grupoEstado))
-      .toEqual(['funcional', 'regular', 'malo', 'malo', 'obsoleto', 'sin'])
+      .toEqual(['bueno', 'regular', 'malo', 'malo', 'obsoleto', 'sin'])
   })
   it('exporta un Excel que se puede volver a cargar, ignorando inventarios anteriores', async () => {
     const libro = await crearReporte({
