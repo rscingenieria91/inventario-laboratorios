@@ -167,12 +167,12 @@ function actualizarVista_() {
   const num = (id) => (labs[id] ? labs[id].numero : '?')
   const fecha = (t) => Utilities.formatDate(new Date(t), ZONA, 'dd/MM/yyyy HH:mm')
 
-  // 'excluido': ya no figura en la última lista de Patrimonio.
-  const filas = tabla_('bienes').filas.filter((b) => b.origen !== 'excluido')
+  // 'excluido': ya no figura en la última lista de Patrimonio. Solo se muestra si alguien lo encontró.
+  const filas = tabla_('bienes').filas.filter((b) => b.origen !== 'excluido' || ver[b.id])
     .sort((a, b) => num(a.labId).localeCompare(num(b.labId)) || a.creado - b.creado)
     .map((b) => {
       const v = ver[b.id]
-      const s = !v ? 'NO ENCONTRADO' : v.labId !== b.labId ? 'EN OTRO AMBIENTE'
+      const s = !v ? 'NO ENCONTRADO' : b.origen === 'excluido' ? 'BAJA PENDIENTE DE VERIFICAR' : v.labId !== b.labId ? 'EN OTRO AMBIENTE'
         : b.origen === 'manual' && c && b.campaniaId === c.id ? 'NUEVO' : 'PRESENTE'
       return [num(b.labId), b.codigo || 'SIN CÓDIGO', b.descripcion, s, b.estado, b.marca, b.modelo, b.serie, b.observaciones,
         v ? fecha(v.fecha) : '', v ? num(v.labId) : '', foto[b.id] || '']

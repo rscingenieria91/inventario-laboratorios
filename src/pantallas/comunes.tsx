@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { grupoEstado, nombreGrupo } from '../nucleo/estado'
 import { ETIQUETA, type Situacion } from '../nucleo/situacion'
 import { ir, volver } from '../ruta'
 import { useSincronizacion } from '../sinc'
@@ -49,6 +50,11 @@ export function EstadoSinc() {
 export const Etiqueta = ({ codigo }: { codigo: string }) =>
   codigo ? <span className="codigo">{codigo}</span> : <span className="codigo sin">Sin código</span>
 export const Marca = ({ s }: { s: Situacion }) => <span className={`marca ${s}`}>{ETIQUETA[s]}</span>
+/** Estado físico del equipo, con el texto original si dice algo más. */
+export const Estado = ({ texto }: { texto: string }) => {
+  const g = grupoEstado(texto)
+  return <span className={`equipo ${g}`} title={texto || undefined}>{nombreGrupo(g)}</span>
+}
 export const Avance = ({ hechos, total }: { hechos: number; total: number }) => (
   <div className="avance" role="progressbar" aria-label="Avance" aria-valuemin={0} aria-valuemax={total} aria-valuenow={hechos}>
     <i style={{ width: `${total ? (hechos / total) * 100 : 0}%` }} />

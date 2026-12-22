@@ -25,7 +25,10 @@ const hoy = () => new Date().toLocaleDateString('sv')
 export async function exportarExcel(labId?: string) {
   const labs = (await db.labs.orderBy('numero').toArray()).filter((l) => !labId || l.id === labId)
   const ids = new Set(labs.map((l) => l.id))
-  const bienes = (await db.bienes.toArray()).filter((b) => ids.has(b.labId) && b.origen !== 'excluido')
+  const campania = await campaniaActual()
+  const verificaciones = await db.verificaciones.toArray()
+  const vistos = new Set(verificaciones.filter((v) => v.campaniaId === campania.id).map((v) => v.bienId))
+  const bienes = (await db.bienes.toArray()).filter((b) => ids.has(b.labId) && (b.origen !== 'excluido' || vistos.has(b.id)))
   const fotos: DatosReporte['fotos'] = new Map()
   for (const b of bienes) {
     const f = await db.fotos.where('bienId').equals(b.id).filter((x) => !!x.imagen).first()
@@ -34,9 +37,9 @@ export async function exportarExcel(labId?: string) {
     fotos.set(b.id, { base64: await aDataUrl(r.blob), ancho: r.ancho, alto: r.alto })
   }
   const libro = await crearReporte({
-    campania: await campaniaActual(),
+    campania,
     // El reporte de un solo laboratorio también debe nombrar los otros ambientes.
-    labs, bienes, verificaciones: await db.verificaciones.toArray(), fotos,
+    labs, bienes, verificaciones, fotos,
   }, await db.labs.toArray())
   const datos = await libro.xlsx.writeBuffer()
   const nombre = labId ? `Inventario_${labs[0].numero}_${hoy()}.xlsx` : `Inventario_general_${hoy()}.xlsx`

@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camara } from '../camara'
 import { useInventario } from '../datos'
-import { buscarLectura, campaniaActual, db, marcarPresente, quitarPresente, type Bien, type Lab } from '../db'
+import { buscarLectura, cambiarEstado, campaniaActual, db, marcarPresente, quitarPresente, type Bien, type Lab } from '../db'
 import { avisar, errorDeCamara, leerImagen } from '../lector'
+import { GRUPOS, grupoEstado } from '../nucleo/estado'
 import { ir, volver } from '../ruta'
 import { listaDeLaHoja, useSincronizacion } from '../sinc'
 import { Etiqueta, Icono } from './comunes'
 
 type Resultado =
-  | { tipo: 'ok' | 'ya' | 'otro' | 'fuera'; bien: Bien }
+  | { tipo: 'ok' | 'ya' | 'otro' | 'baja'; bien: Bien }
   | { tipo: 'desconocido'; codigo: string; labEtiqueta?: Lab; ambiente: string }
 
 /**
@@ -46,9 +47,11 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
       avisar('alerta')
       setRes({ tipo: 'desconocido', codigo: r.codigo, labEtiqueta: r.labEtiqueta, ambiente: r.ambiente })
     } else if (bien.origen === 'excluido') {
+      // Se anota que se encontró: queda como baja pendiente de verificar.
       pausa.current = true
+      if (!(await db.verificaciones.get(`${(await campaniaActual()).id}|${bien.id}`))) await marcarPresente(bien, labId || bien.labId, general ? 'general' : metodo)
       avisar('alerta')
-      setRes({ tipo: 'fuera', bien })
+      setRes({ tipo: 'baja', bien })
     } else if (await db.verificaciones.get(`${(await campaniaActual()).id}|${bien.id}`)) {
       setRes({ tipo: 'ya', bien })
     } else if (!general && bien.labId !== labId) {
@@ -168,6 +171,17 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     return l && <p className="ubicacion"><b>{l.numero}</b> {l.nombre}</p>
   }
 
+  const estadoEquipo = (b: Bien) => (
+    <div className="filtros elegir-estado" role="group" aria-label="Estado del equipo">
+      {GRUPOS.filter((g) => g.valor).map((g) => (
+        <button key={g.id} className={`equipo ${g.id}`} aria-pressed={grupoEstado(b.estado) === g.id} onClick={async () => {
+          if (grupoEstado(b.estado) === g.id) return
+          await cambiarEstado(b.id, g.valor)
+          setRes((r) => (r && 'bien' in r && r.bien.id === b.id ? { ...r, bien: { ...r.bien, estado: g.valor } } : r))
+        }}>{g.nombre}</button>
+      ))}
+    </div>
+  )
   const faltaLista = lista !== 'recibida' && (
     <div className="aviso mal">
       <p>{lista === 'sinConectar' ? 'Este equipo no está conectado a la hoja de Google' : 'Este equipo aún no ha recibido la lista de la hoja'}: solo busca entre los {inv.bienes.length} bienes guardados aquí.</p>
@@ -211,6 +225,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
             {general && ubicacion(res.bien)}
             <p>{res.bien.descripcion}</p>
             <Etiqueta codigo={res.bien.codigo} />
+            {estadoEquipo(res.bien)}
             {res.tipo === 'ya' && v && <p className="nota">{new Date(v.fecha).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}, en el {labDe(v.labId)?.numero}</p>}
             <div className="fila">
               <button onClick={() => ir(`bien/${res.bien.id}`)}>Ficha y foto</button>
@@ -230,14 +245,16 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
             </div>
           </>
         )}
-        {res?.tipo === 'fuera' && (
+        {res?.tipo === 'baja' && (
           <>
-            <h2 className="desconocido">No figura en la lista de Patrimonio</h2>
+            <h2 className="baja">Baja pendiente de verificar</h2>
             <p>{res.bien.descripcion}</p>
             <Etiqueta codigo={res.bien.codigo} />
-            <p className="nota">Estaba en una lista anterior del {labDe(res.bien.labId)?.numero}, pero no en la última. No se cuenta en el inventario.</p>
+            <p className="nota">No figura en la lista de Patrimonio (antes estaba en el {labDe(res.bien.labId)?.numero}). Queda anotado que lo encontraste.</p>
+            {estadoEquipo(res.bien)}
             <div className="fila">
-              <button onClick={() => registrar(res.bien.codigo, labId || res.bien.labId)}>Incluirlo</button>
+              <button onClick={() => ir(`bien/${res.bien.id}`)}>Ficha y foto</button>
+              <button onClick={async () => { await quitarPresente(res.bien.id); seguir() }}>Deshacer</button>
               <button className="principal" onClick={seguir}>Siguiente</button>
             </div>
           </>

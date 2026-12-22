@@ -4,17 +4,18 @@ import { useInventario, type Inventario } from '../datos'
 import { borrar, buscarPorCodigo, db, eliminarBien, guardarBien, local, marcarPresente, nuevoId, quitarPresente, type Foto } from '../db'
 import { reducir } from '../imagen'
 import { claveCodigo } from '../nucleo/codigos'
+import { GRUPOS } from '../nucleo/estado'
 import type { FilaBien } from '../nucleo/importar'
 import { volver } from '../ruta'
 import { Barra, Icono, Marca, useTarea } from './comunes'
 
 type Props = { bienId?: string; labId?: string; codigo?: string; metodo?: 'escaneo' | 'manual' }
-const ESTADOS = ['BUENO', 'REGULAR', 'MALO', 'OBSOLETO/BAJA']
+const deFicha = (inv: Inventario, id?: string) => (id ? [...inv.bienes, ...inv.fuera].find((b) => b.id === id) : undefined)
 
 export default function Ficha(p: Props) {
   const inv = useInventario()
   if (!inv) return null
-  if (p.bienId && !inv.bienes.some((b) => b.id === p.bienId)) {
+  if (p.bienId && !deFicha(inv, p.bienId)) {
     return <><Barra titulo="Bien" /><main><p className="nota">Este bien ya no existe.</p></main></>
   }
   return <Formulario inv={inv} {...p} />
@@ -33,7 +34,7 @@ function Imagen({ blob, alt }: { blob?: Blob; alt: string }) {
 }
 
 function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }: Props & { inv: Inventario }) {
-  const bien = inv.bienes.find((b) => b.id === bienId)
+  const bien = deFicha(inv, bienId)
   const [d, setD] = useState<FilaBien & { labId: string }>(() => {
     const { descripcion = '', estado = 'BUENO', marca = '', modelo = '', serie = '', uso = '', observaciones = '' } = bien ?? inv.fuera.find((b) => codigo && b.clave === claveCodigo(codigo)) ?? {}
     return { codigo: bien?.codigo ?? codigo, descripcion, estado, marca, modelo, serie, uso, observaciones, labId: bien?.labId ?? labId }
@@ -59,13 +60,13 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
       }
     })
   }
-  const guardar = () => correr(async () => {
+  const guardar = (incluir = !bienId) => correr(async () => {
     if (!d.descripcion.trim()) throw new Error('Escribe el nombre o tipo de activo.')
     const otro = await buscarPorCodigo(d.codigo, d.labId)
     const recuperado = !bienId && otro?.origen === 'excluido' ? otro.id : undefined
     if (otro && otro.origen !== 'excluido' && otro.id !== bienId) throw new Error(`Ese código ya lo tiene «${otro.descripcion}».`)
     await db.transaction('rw', [db.bienes, db.fotos, db.verificaciones, db.campanias, db.eliminados], async () => {
-      const b = await guardarBien({ ...d, descripcion: d.descripcion.trim(), id: bienId ?? recuperado })
+      const b = await guardarBien({ ...d, descripcion: d.descripcion.trim(), id: bienId ?? recuperado }, incluir)
       await borrar('fotos', quitadas)
       await db.fotos.bulkAdd(nuevas.map((f) => local<Foto>({ ...f, bienId: b.id, fecha: Date.now() })))
       if (!bienId) await marcarPresente(b, d.labId, metodo)
@@ -79,9 +80,15 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
       <main className="con-pie">
         {bien && (
           <div className="estado-actual">
-            <Marca s={bien.situacion} />
+            {bien.origen === 'excluido' && !v ? <span className="marca pendiente">Fuera del inventario</span> : <Marca s={bien.situacion} />}
             <span className="nota">{v ? `${new Date(v.fecha).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}, en el ${inv.labs.find((l) => l.id === v.labId)?.numero}` : 'Aún no verificado'}</span>
             {v ? <button onClick={() => quitarPresente(bien.id)}>Quitar</button> : <button onClick={() => marcarPresente(bien, bien.labId, 'manual')}>Marcar presente</button>}
+          </div>
+        )}
+        {bien?.origen === 'excluido' && (
+          <div className="aviso">
+            <p>No figura en la última lista de Patrimonio, así que no cuenta en el total. Si Patrimonio confirma que sigue asignado, inclúyelo.</p>
+            <button disabled={ocupado} onClick={() => guardar(true)}>Incluir en el inventario</button>
           </div>
         )}
         <form id="ficha" onSubmit={(e) => { e.preventDefault(); void guardar() }}>
@@ -106,7 +113,8 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
 
           <div className="dos">
             <label>Estado<select value={d.estado} onChange={(e) => setD({ ...d, estado: e.target.value })}>
-              {[...new Set([bien?.estado ?? 'BUENO', ...ESTADOS])].map((e) => <option key={e} value={e}>{e || 'Sin indicar'}</option>)}</select></label>
+              {!GRUPOS.some((g) => g.valor === d.estado) && <option value={d.estado}>{d.estado}</option>}
+              {GRUPOS.map((g) => <option key={g.id} value={g.valor}>{g.valor ? `${g.nombre} (${g.valor})` : g.nombre}</option>)}</select></label>
             <label>Laboratorio<select value={d.labId} onChange={(e) => setD({ ...d, labId: e.target.value })}>
               {inv.labs.map((l) => <option key={l.id} value={l.id}>{l.numero} {l.nombre}</option>)}</select></label>
             {campo('marca', 'Marca')}{campo('modelo', 'Modelo')}

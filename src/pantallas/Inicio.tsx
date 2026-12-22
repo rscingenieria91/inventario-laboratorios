@@ -1,5 +1,6 @@
 import { useInventario } from '../datos'
 import type { CSSProperties } from 'react'
+import { GRUPOS, grupoEstado } from '../nucleo/estado'
 import type { Situacion } from '../nucleo/situacion'
 import { ir } from '../ruta'
 import { Avance, Barra, EstadoSinc, Icono } from './comunes'
@@ -38,6 +39,19 @@ export default function Inicio() {
             </div>
           </div>
         </section>
+
+        {inv.bajas.length > 0 && <a className="aviso bajas" href="#/bienes/bajas"><b>{inv.bajas.length}</b> {inv.bajas.length === 1 ? 'baja pendiente' : 'bajas pendientes'} de verificar <Icono n="sig" /></a>}
+        {total > 0 && (
+          <>
+            <h2 className="seccion">Estado de los equipos</h2>
+            <div className="estados">
+              {GRUPOS.map((g) => (
+                <a key={g.id} className={`tarjeta equipo ${g.id}`} href={`#/bienes?estado=${g.id}`}>
+                  <b>{inv.bienes.filter((b) => grupoEstado(b.estado) === g.id).length}</b><span>{g.nombre}</span></a>
+              ))}
+            </div>
+          </>
+        )}
 
         <h2 className="seccion">Laboratorios</h2>
         <ul className="labs">

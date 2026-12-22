@@ -2,7 +2,7 @@ import { exportarExcel } from '../archivos'
 import { useInventario } from '../datos'
 import { ir } from '../ruta'
 import { ListaBienes } from './Bienes'
-import { Avance, Barra, Etiqueta, Icono, useTarea } from './comunes'
+import { Avance, Barra, Estado, Etiqueta, Marca, Icono, useTarea } from './comunes'
 
 export default function Laboratorio({ labId }: { labId: string }) {
   const inv = useInventario()
@@ -12,6 +12,7 @@ export default function Laboratorio({ labId }: { labId: string }) {
 
   const suyos = inv.bienes.filter((b) => b.labId === labId)
   const ajenos = inv.bienes.filter((b) => b.labId !== labId && inv.verif.get(b.id)?.labId === labId)
+  const bajas = inv.bajas.filter((b) => (inv.verif.get(b.id)?.labId ?? b.labId) === labId)
   const hechos = suyos.filter((b) => b.situacion !== 'pendiente').length
   const pct = suyos.length ? Math.round((hechos / suyos.length) * 100) : 0
 
@@ -38,6 +39,18 @@ export default function Laboratorio({ labId }: { labId: string }) {
             <p>Carga la lista de Patrimonio en Excel, o empieza a escanear y registra cada bien sobre la marcha.</p>
           </div>
         ) : <ListaBienes inv={inv} bienes={suyos} conLab={false} />}
+        {bajas.length > 0 && (
+          <>
+            <h2 className="seccion">Baja pendiente de verificar</h2>
+            <p className="nota">Se encontraron aquí, pero no figuran en la lista de Patrimonio. No cuentan en el total.</p>
+            <ul className="lista">
+              {bajas.map((b) => (
+                <li key={b.id}><a className="bien" href={`#/bien/${b.id}`}><span>{b.descripcion}</span>
+                  <span className="bien-pie"><Etiqueta codigo={b.codigo} /><Estado texto={b.estado} /></span><Marca s="baja" /></a></li>
+              ))}
+            </ul>
+          </>
+        )}
         {ajenos.length > 0 && (
           <>
             <h2 className="seccion">Encontrados aquí, asignados a otro ambiente</h2>

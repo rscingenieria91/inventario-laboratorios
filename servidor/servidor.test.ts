@@ -31,15 +31,15 @@ describe('servidor en Google Sheets', () => {
       accion: 'sincronizar', clave: k, desde: 0, cambios: {
         labs: [fila('lab-101', 0, { numero: '101' }), fila('lab-104', 0, { numero: '104' })],
         campanias: [fila('inv-2026', 0, { nombre: 'Inventario 2026', creada: 1 })],
-        bienes: [fila('b-1', 1, { labId: 'lab-101', descripcion: 'Torno', origen: 'lista', creado: 1 }), fila('b-2', 1, { labId: 'lab-101', descripcion: 'Fresa', origen: 'lista', creado: 2 }), fila('b-3', 1, { labId: 'lab-101', descripcion: 'Baja', origen: 'excluido', creado: 3 })],
-        verificaciones: [fila('inv-2026|b-1', 1, { campaniaId: 'inv-2026', bienId: 'b-1', labId: 'lab-104', fecha: 1 })],
+        bienes: [fila('b-1', 1, { labId: 'lab-101', descripcion: 'Torno', origen: 'lista', creado: 1 }), fila('b-2', 1, { labId: 'lab-101', descripcion: 'Fresa', origen: 'lista', creado: 2 }), fila('b-3', 1, { labId: 'lab-101', descripcion: 'Baja', origen: 'excluido', creado: 3 }), fila('b-4', 1, { labId: 'lab-104', descripcion: 'Soldadora', origen: 'excluido', creado: 4 })],
+        verificaciones: [fila('inv-2026|b-1', 1, { campaniaId: 'inv-2026', bienId: 'b-1', labId: 'lab-104', fecha: 1 }), fila('inv-2026|b-4', 1, { campaniaId: 'inv-2026', bienId: 'b-4', labId: 'lab-104', fecha: 1 })],
       },
     })
     const vista = s.hojas.get('Inventario actual').celdas
-    expect(vista.slice(2).map((f: string[]) => [f[2], f[3]])).toEqual([['Torno', 'EN OTRO AMBIENTE'], ['Fresa', 'NO ENCONTRADO']])
+    expect(vista.slice(2).map((f: string[]) => [f[2], f[3]])).toEqual([['Torno', 'EN OTRO AMBIENTE'], ['Fresa', 'NO ENCONTRADO'], ['Soldadora', 'BAJA PENDIENTE DE VERIFICAR']])
 
     const r = s.pedir({ accion: 'sincronizar', clave: k, desde: 0, eliminados: [{ tabla: 'verificaciones', id: 'inv-2026|b-1', mod: 2 }] })
-    expect(r.cambios.verificaciones).toHaveLength(0)
+    expect(r.cambios.verificaciones).toHaveLength(1)
     expect(r.eliminados).toEqual([{ tabla: 'verificaciones', id: 'inv-2026|b-1', mod: 2 }])
     expect(s.hojas.get('Inventario actual').celdas[2][3]).toBe('NO ENCONTRADO')
   })

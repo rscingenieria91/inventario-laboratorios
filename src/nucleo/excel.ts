@@ -1,5 +1,6 @@
 import type { Workbook } from 'exceljs'
 import type { Bien, Campania, Lab, Verificacion } from '../db'
+import { GRUPOS, grupoEstado } from './estado'
 import { leerFilas, type Lectura } from './importar'
 import { ETIQUETA, situacion, type Situacion } from './situacion'
 
@@ -27,7 +28,7 @@ export interface DatosReporte {
   fotos: Map<string, { base64: string; ancho: number; alto: number }>
 }
 
-const COLOR: Record<Situacion, string> = { presente: 'FFD5EFDD', nuevo: 'FFD6E6F7', otro: 'FFFCE8C5', pendiente: 'FFF8D7D3' }
+const COLOR: Record<Situacion, string> = { presente: 'FFD5EFDD', nuevo: 'FFD6E6F7', otro: 'FFFCE8C5', pendiente: 'FFF8D7D3', baja: 'FFF6D5D2' }
 const fechaHora = (t: number) => new Date(t).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })
 
 export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs): Promise<Workbook> {
@@ -44,12 +45,12 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
     const f = resumen.getRow(n)
     f.eachCell((c) => { c.fill = cabecera; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
   }
-  resumen.addRow(['LAB', 'NOMBRE', 'AMBIENTE', 'TOTAL', 'PRESENTES', 'NUEVOS', 'EN OTRO AMBIENTE', 'NO ENCONTRADOS'])
+  resumen.addRow(['LAB', 'NOMBRE', 'AMBIENTE', 'TOTAL', 'PRESENTES', 'NUEVOS', 'EN OTRO AMBIENTE', 'NO ENCONTRADOS', 'BAJA POR VERIFICAR', ...GRUPOS.map((g) => g.nombre.toUpperCase())])
   pintar(4)
-  resumen.columns.forEach((c, i) => (c.width = [10, 42, 14, 10, 12, 10, 20, 18][i]))
+  resumen.columns.forEach((c, i) => (c.width = [10, 42, 14, 10, 12, 10, 20, 18, 20][i] ?? 16))
 
   for (const l of d.labs) {
-    const cuenta: Record<Situacion, number> = { presente: 0, nuevo: 0, otro: 0, pendiente: 0 }
+    const cuenta: Record<Situacion, number> = { presente: 0, nuevo: 0, otro: 0, pendiente: 0, baja: 0 }
     const nombre = `${l.numero} ${l.nombre}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31)
     const h = libro.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToHeight: 0 } })
     h.columns = [
@@ -58,7 +59,7 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
     ].map(([header, width]) => ({ header: header as string, width: width as number }))
     h.getRow(1).eachCell((c) => { c.fill = cabecera; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
     h.autoFilter = 'A1:N1'
-    const suyos = d.bienes.filter((b) => b.labId === l.id).sort((a, b) => a.creado - b.creado)
+    const suyos = d.bienes.filter((b) => b.labId === l.id).sort((a, b) => +(a.origen === 'excluido') - +(b.origen === 'excluido') || a.creado - b.creado)
     suyos.forEach((b, i) => {
       const v = porBien.get(b.id)
       const s = situacion(b, v, d.campania.id)
@@ -80,7 +81,8 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
         })
       }
     })
-    resumen.addRow([l.numero, l.nombre, l.ambiente, suyos.length, cuenta.presente, cuenta.nuevo, cuenta.otro, cuenta.pendiente])
+    resumen.addRow([l.numero, l.nombre, l.ambiente, suyos.length - cuenta.baja, cuenta.presente, cuenta.nuevo, cuenta.otro, cuenta.pendiente, cuenta.baja,
+      ...GRUPOS.map((g) => suyos.filter((b) => b.origen !== 'excluido' && grupoEstado(b.estado) === g.id).length)])
   }
   return libro
 }

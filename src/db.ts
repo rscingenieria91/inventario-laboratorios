@@ -130,19 +130,24 @@ export async function quitarPresente(bienId: string) {
 /** Bienes con código usan un identificador derivado del código: dos celulares que cargan la misma lista no la duplican. */
 const idPara = (clave: string, usados: (id: string) => boolean) => (clave && !usados(`b-${clave}`) ? `b-${clave}` : nuevoId())
 
-export async function guardarBien(datos: FilaBien & { id?: string; labId: string }): Promise<Bien> {
+/** `incluir`: un bien excluido vuelve a contar en el inventario, como registrado a mano. */
+export async function guardarBien(datos: FilaBien & { id?: string; labId: string }, incluir = false): Promise<Bien> {
   const codigo = limpiarCodigo(datos.codigo)
   const clave = claveCodigo(codigo)
   const previo = datos.id ? await db.bienes.get(datos.id) : undefined
   const id = datos.id ?? (clave && !(await db.bienes.get(`b-${clave}`)) ? `b-${clave}` : nuevoId())
   const nuevo = { origen: 'manual' as const, campaniaId: (await campaniaActual()).id, creado: Date.now() }
   const bien = local<Bien>({
-    ...(previo?.origen === 'excluido' ? { ...previo, ...nuevo } : previo ?? nuevo),
+    ...(incluir && previo?.origen === 'excluido' ? { ...previo, ...nuevo } : previo ?? nuevo),
     ...datos, id, codigo, clave,
   })
   await db.bienes.put(bien)
   if (previo && previo.labId !== bien.labId) await seguirTraslado(id, previo.labId, bien.labId)
   return bien
+}
+
+export async function cambiarEstado(id: string, estado: string) {
+  await db.bienes.update(id, { estado, ...cambiado() })
 }
 
 export const eliminarBien = (id: string) =>

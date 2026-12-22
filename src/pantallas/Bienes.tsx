@@ -2,12 +2,13 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { exportarExcel } from '../archivos'
 import { useInventario, type Inventario } from '../datos'
 import { claveCodigo } from '../nucleo/codigos'
+import { GRUPOS, grupoEstado } from '../nucleo/estado'
 import { ETIQUETA, type Situacion } from '../nucleo/situacion'
-import { ir } from '../ruta'
-import { Barra, Etiqueta, Icono, Marca, useTarea } from './comunes'
+import { ir, useRuta } from '../ruta'
+import { Barra, Estado, Etiqueta, Icono, Marca, useTarea } from './comunes'
 
 type BienVista = Inventario['bienes'][number]
-const SITUACIONES: Situacion[] = ['pendiente', 'presente', 'nuevo', 'otro']
+const SITUACIONES: Situacion[] = ['pendiente', 'presente', 'nuevo', 'otro', 'baja']
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 /** Pantalla ancha (computadora o tableta horizontal): tabla en vez de tarjetas. */
@@ -23,7 +24,8 @@ type Filtros = Partial<Record<Columna, string>>
 /** Lista de bienes con búsqueda y filtros: tabla en pantalla ancha, tarjetas en el celular. */
 export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: BienVista[]; conLab: boolean }) {
   const ancho = useAncho()
-  const [f, setF] = useState<Filtros>({})
+  const { consulta: ruta } = useRuta()
+  const [f, setF] = useState<Filtros>(() => ({ estado: ruta.get('estado') ?? '' }))
   const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: 'n', asc: true })
   const num = (id: string) => inv.labs.find((l) => l.id === id)?.numero ?? ''
   const fecha = (b: BienVista) => inv.verif.get(b.id)?.fecha ?? 0
@@ -35,11 +37,11 @@ export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: 
   const visibles = filas.filter(({ b }) =>
     (!f.situacion || b.situacion === f.situacion) &&
     (!f.lab || b.labId === f.lab) &&
-    contiene(b.estado, f.estado) && contiene(`${b.marca} ${b.modelo}`, f.marca) && contiene(b.serie, f.serie) &&
+    (!f.estado || grupoEstado(b.estado) === f.estado) && contiene(`${b.marca} ${b.modelo}`, f.marca) && contiene(b.serie, f.serie) &&
     (!qc || b.clave.includes(qc)) &&
     (!f.descripcion || contiene(`${b.descripcion} ${b.marca} ${b.modelo} ${b.serie}`, f.descripcion) || (!!claveCodigo(f.descripcion) && b.clave.includes(claveCodigo(f.descripcion)))))
   const valor = ({ b, n }: (typeof filas)[number], c: Columna): string | number => ({
-    n, descripcion: plano(b.descripcion), codigo: b.codigo, lab: num(b.labId), estado: b.estado, marca: plano(b.marca),
+    n, descripcion: plano(b.descripcion), codigo: b.codigo, lab: num(b.labId), estado: GRUPOS.findIndex((g) => g.id === grupoEstado(b.estado)), marca: plano(b.marca),
     serie: b.serie, situacion: SITUACIONES.indexOf(b.situacion), fecha: fecha(b),
   })[c]
   const ordenadas = [...visibles].sort((x, y) => {
@@ -59,18 +61,27 @@ export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: 
     </div>
   )
 
+  const chipsEstado = (
+    <div className="filtros" role="group" aria-label="Estado del equipo">
+      {GRUPOS.map((g) => ({ ...g, n: bienes.filter((b) => grupoEstado(b.estado) === g.id).length })).filter((g) => g.n || f.estado === g.id).map((g) => (
+        <button key={g.id} className={`equipo ${g.id}`} aria-pressed={f.estado === g.id} onClick={() => pon('estado', f.estado === g.id ? '' : g.id)}>{g.nombre} <b>{g.n}</b></button>
+      ))}
+    </div>
+  )
+
   if (!ancho) {
     return (
       <>
         <div className="buscador"><Icono n="buscar" />
           <input type="search" placeholder="Buscar por nombre, código o serie" aria-label="Buscar" value={f.descripcion ?? ''} onChange={(e) => pon('descripcion', e.target.value)} /></div>
         {chips}
+        {chipsEstado}
         <ul className="lista tarjetas-bienes">
           {ordenadas.map(({ b }) => (
             <li key={b.id}>
               <a className="bien" href={`#/bien/${b.id}`}>
                 <span>{b.descripcion}</span>
-                <span className="bien-pie"><Etiqueta codigo={b.codigo} />{conLab && <span className="lab-chip">{num(b.labId)}</span>}{b.estado && <small>{b.estado}</small>}</span>
+                <span className="bien-pie"><Etiqueta codigo={b.codigo} />{conLab && <span className="lab-chip">{num(b.labId)}</span>}<Estado texto={b.estado} /></span>
                 <Marca s={b.situacion} />
               </a>
             </li>
@@ -117,7 +128,8 @@ export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: 
               {filtro('codigo')}
               {conLab && <td><select aria-label="Filtrar laboratorio" value={f.lab ?? ''} onChange={(e) => pon('lab', e.target.value)}>
                 <option value="">Todos</option>{inv.labs.map((l) => <option key={l.id} value={l.id}>{l.numero}</option>)}</select></td>}
-              {filtro('estado')}
+              <td><select aria-label="Filtrar estado" value={f.estado ?? ''} onChange={(e) => pon('estado', e.target.value)}>
+                <option value="">Todos</option>{GRUPOS.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}</select></td>
               {filtro('marca')}
               {filtro('serie')}
               <td><select aria-label="Filtrar situación" value={f.situacion ?? ''} onChange={(e) => pon('situacion', e.target.value)}>
@@ -134,7 +146,7 @@ export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: 
                   <td className="desc"><a href={`#/bien/${b.id}`} onClick={(e) => e.stopPropagation()}>{b.descripcion}</a></td>
                   <td><Etiqueta codigo={b.codigo} /></td>
                   {conLab && <td><span className="lab-chip">{num(b.labId)}</span></td>}
-                  <td>{b.estado}</td>
+                  <td><Estado texto={b.estado} /></td>
                   <td>{[b.marca, b.modelo].filter(Boolean).join(' · ')}</td>
                   <td className="tenue">{b.serie}</td>
                   <td><Marca s={b.situacion} />{v && v.labId !== b.labId && <small> en {num(v.labId)}</small>}</td>
@@ -155,7 +167,8 @@ export default function Bienes({ labId = '' }: { labId?: string }) {
   const inv = useInventario()
   const { ocupado, error, correr } = useTarea()
   if (!inv) return null
-  const bienes = labId ? inv.bienes.filter((b) => b.labId === labId) : inv.bienes
+  const enBajas = labId === 'bajas'
+  const bienes = enBajas ? inv.bajas : labId ? inv.bienes.filter((b) => b.labId === labId) : inv.bienes
   return (
     <>
       <Barra titulo="Bienes" detalle={inv.campania.nombre} />
@@ -165,19 +178,21 @@ export default function Bienes({ labId = '' }: { labId?: string }) {
           <a key={l.id} href={`#/bienes/${l.id}`} aria-current={labId === l.id ? 'page' : undefined} title={l.nombre}>
             {l.numero} <span>{inv.bienes.filter((b) => b.labId === l.id).length}</span></a>
         ))}
+        {(inv.bajas.length > 0 || enBajas) && <a href="#/bienes/bajas" aria-current={enBajas ? 'page' : undefined}>Bajas por verificar <span>{inv.bajas.length}</span></a>}
       </nav>
       <main className="ancho-total">
         <div className="titulo-acciones">
-          <h2>{labId ? inv.labs.find((l) => l.id === labId)?.nombre : 'Todos los laboratorios'}</h2>
-          <div className="acciones">
+          <h2>{enBajas ? 'Bajas pendientes de verificar' : labId ? inv.labs.find((l) => l.id === labId)?.nombre : 'Todos los laboratorios'}</h2>
+          {!enBajas && <div className="acciones">
             <button className="principal" onClick={() => ir(labId ? `escanear/${labId}` : 'escanear')}><Icono n="escanear" /> Escanear</button>
             <button className="secundario" onClick={() => ir(labId ? `nuevo/${labId}` : 'importar')}><Icono n={labId ? 'mas' : 'subir'} /> {labId ? 'Agregar bien' : 'Cargar lista'}</button>
             <button className="secundario" disabled={ocupado || !bienes.length} onClick={() => correr(() => exportarExcel(labId || undefined))}><Icono n="bajar" /> {ocupado ? 'Preparando…' : 'Excel'}</button>
-          </div>
+          </div>}
         </div>
         {error && <p className="aviso mal" role="alert">{error}</p>}
-        {bienes.length ? <ListaBienes key={labId} inv={inv} bienes={bienes} conLab={!labId} />
-          : <div className="vacio"><h2>Aún no hay bienes</h2><p>Carga la lista de Patrimonio o empieza a escanear.</p></div>}
+        {enBajas && <p className="nota">No figuran en la última lista de Patrimonio, pero se encontraron en el recorrido. No cuentan en el total hasta confirmar qué pasó con ellos.</p>}
+        {bienes.length ? <ListaBienes key={labId} inv={inv} bienes={bienes} conLab={!labId || enBajas} />
+          : <div className="vacio">{enBajas ? <h2>No hay bajas por verificar</h2> : <><h2>Aún no hay bienes</h2><p>Carga la lista de Patrimonio o empieza a escanear.</p></>}</div>}
       </main>
     </>
   )
