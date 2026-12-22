@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Camara } from '../camara'
 import { useInventario } from '../datos'
 import { buscarLectura, campaniaActual, db, marcarPresente, quitarPresente, type Bien, type Lab } from '../db'
 import { avisar, errorDeCamara, leerImagen } from '../lector'
@@ -17,12 +18,14 @@ type Resultado =
 export default function Escaner({ labId = '' }: { labId?: string }) {
   const inv = useInventario()
   const video = useRef<HTMLVideoElement>(null)
-  const pista = useRef<MediaStreamTrack | null>(null)
+  const camara = useRef<Camara | null>(null)
   const pausa = useRef(false)
   const reciente = useRef({ codigo: '', hasta: 0 })
   const [res, setRes] = useState<Resultado | null>(null)
   const [error, setError] = useState('')
   const [luz, setLuz] = useState<boolean | null>(null)
+  const [zoom, setZoom] = useState<1 | 2 | null>(null)
+  const [enfocando, setEnfocando] = useState(false)
   const [manual, setManual] = useState('')
   const [aviso, setAviso] = useState('')
   const general = !labId
@@ -98,13 +101,12 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
           audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
         })
         if (!vivo) return flujo.getTracks().forEach((t) => t.stop())
-        const p = flujo.getVideoTracks()[0]
-        pista.current = p
-        const cap = (p.getCapabilities?.() ?? {}) as { torch?: boolean; focusMode?: string[] }
-        if (cap.torch) setLuz(false)
-        if (cap.focusMode?.includes('continuous')) void p.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {})
         video.current!.srcObject = flujo
         await video.current!.play()
+        // Con la cámara ya en marcha: antes, algunos celulares no informan sus ajustes.
+        const c = camara.current = new Camara(flujo.getVideoTracks()[0])
+        if (c.conLuz) setLuz(false)
+        void c.zoom(2).then(() => { if (vivo && c.conZoom) setZoom(2) }).catch(() => { if (vivo && c.conZoom) setZoom(1) })
         void ciclo()
       } catch (e) {
         if (vivo) setError(errorDeCamara(e))
@@ -113,6 +115,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     return () => {
       vivo = false
       clearTimeout(espera)
+      camara.current?.cerrar()
       flujo?.getTracks().forEach((t) => t.stop())
     }
   }, [listo])
@@ -126,9 +129,24 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
   }
   const alternarLuz = async () => {
     try {
-      await pista.current?.applyConstraints({ advanced: [{ torch: !luz } as MediaTrackConstraintSet] })
+      await camara.current?.luz(!luz)
       setLuz(!luz)
     } catch { setLuz(null) }
+  }
+  const alternarZoom = async () => {
+    const z = zoom === 2 ? 1 : 2
+    try {
+      await camara.current?.zoom(z)
+      setZoom(z)
+    } catch { setZoom(null) }
+  }
+  const enfocar = async () => {
+    const c = camara.current
+    if (!c || enfocando) return
+    if (!c.conEnfoque) return setAviso('Este celular enfoca solo. Aléjalo a unos 20 cm y acércalo despacio.')
+    setEnfocando(true)
+    await c.enfocar().catch(() => setAviso('La cámara no aceptó enfocar. Aléjala a unos 20 cm y acércala despacio.'))
+    setTimeout(() => setEnfocando(false), 800)
   }
   const desdeFoto = async (f?: File) => {
     if (!f) return
@@ -155,14 +173,15 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
 
   return (
     <div className="visor">
-      <video ref={video} playsInline muted />
-      {error ? null : <div className={`mira ${res?.tipo ?? ''}`} />}
+      <video ref={video} playsInline muted onClick={enfocar} />
+      {error ? null : <div className={`mira ${res?.tipo ?? ''} ${enfocando ? 'enfocando' : ''}`} />}
       <header>
         <button className="icono-btn" aria-label="Cerrar escáner" onClick={() => volver(general ? '' : `lab/${labId}`)}><Icono n="cerrar" /></button>
         <div className="barra-texto">
           <b>{general ? 'Escaneo general' : `${lab!.numero} ${lab!.nombre}`}</b>
           <p>{hechos} de {suyos.length} verificados</p>
         </div>
+        {zoom && <button className="icono-btn" aria-label="Zoom 2×" aria-pressed={zoom === 2} onClick={alternarZoom}>{zoom}×</button>}
         {luz !== null && <button className="icono-btn" aria-label="Linterna" aria-pressed={luz} onClick={alternarLuz}><Icono n="luz" /></button>}
       </header>
       {error && <p className="visor-error" role="alert">{error}</p>}
@@ -172,7 +191,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
           <>
             {faltaLista}
             {aviso && <p className="aviso mal">{aviso}</p>}
-            <p className="nota">Apunta al QR de la etiqueta{general ? '; cada bien se ubica solo en su laboratorio.' : '.'}</p>
+            <p className="nota">Apunta al QR de la etiqueta{general ? '; cada bien se ubica solo en su laboratorio.' : '.'} Si se ve borroso, toca la imagen para enfocar.</p>
             <form className="fila" onSubmit={(e) => { e.preventDefault(); void procesar(manual, 'manual'); setManual('') }}>
               <input placeholder="O escribe el código" aria-label="Código" autoComplete="off" autoCapitalize="characters" value={manual} onChange={(e) => setManual(e.target.value)} />
               <button disabled={!manual.trim()}>Buscar</button>

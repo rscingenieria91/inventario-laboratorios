@@ -195,6 +195,8 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 .visor .barra-texto p { color: #fffc; }
 .visor [aria-pressed=true] { color: #ffd34d; }
 .mira { position: absolute; left: 50%; top: 50%; width: min(76%, 46vh, 420px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 16px; box-shadow: 0 0 0 100vmax #0007; pointer-events: none; transition: border-color .2s; }
+@keyframes enfocar { 50% { transform: translate(-50%, -50%) scale(.9); border-color: #ffe27a; } }
+.mira.enfocando { animation: enfocar .8s ease; }
 .mira.ok, .mira.ya { border-color: #4be08a; }
 .mira.otro, .mira.desconocido { border-color: #ffc04d; }
 .ubicacion { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--marca-f); font-weight: 600; }
