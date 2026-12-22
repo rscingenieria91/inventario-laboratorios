@@ -12,6 +12,11 @@ const TRAZOS = {
   mas: 'M12 5v14M5 12h14',
   cerrar: 'M6 6l12 12M18 6L6 18',
   visto: 'M5 12.5l4.5 4.5L19 7.5',
+  buscar: 'M10.5 4a6.5 6.5 0 100 13 6.5 6.5 0 000-13M15.5 15.5L20 20',
+  subir: 'M12 16V4M7 9l5-5 5 5M5 20h14',
+  bajar: 'M12 4v12M7 11l5 5 5-5M5 20h14',
+  lista: 'M4 5h16v14H4zM4 10h16M4 15h16M9 5v14',
+  sig: 'M9 5l7 7-7 7',
 }
 export const Icono = ({ n }: { n: keyof typeof TRAZOS }) => (
   <svg viewBox="0 0 24 24" className="icono" aria-hidden="true"><path d={TRAZOS[n]} /></svg>

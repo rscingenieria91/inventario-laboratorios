@@ -1,35 +1,57 @@
 import { useInventario } from '../datos'
+import type { CSSProperties } from 'react'
+import type { Situacion } from '../nucleo/situacion'
 import { ir } from '../ruta'
 import { Avance, Barra, EstadoSinc, Icono } from './comunes'
 
 export default function Inicio() {
   const inv = useInventario()
   if (!inv) return null
-  const hechos = inv.bienes.filter((b) => b.situacion !== 'pendiente').length
+  const total = inv.bienes.length
+  const de = (s: Situacion) => inv.bienes.filter((b) => b.situacion === s).length
+  const pendientes = de('pendiente')
+  const hechos = total - pendientes
+  const pct = total ? Math.round((hechos / total) * 100) : 0
   return (
     <>
-      <Barra titulo={inv.campania.nombre} atras={false}>
+      <Barra titulo={inv.campania.nombre} detalle="Laboratorios · Universidad Andina del Cusco" atras={false}>
         <button className="icono-btn" aria-label="Ajustes" onClick={() => ir('ajustes')}><Icono n="ajustes" /></button>
       </Barra>
-      <main>
+      <main className="ancho-total inicio">
         <EstadoSinc />
-        <section className="total">
-          <p><b>{hechos}</b> de {inv.bienes.length} bienes verificados</p>
-          <Avance hechos={hechos} total={inv.bienes.length} />
+        <section className="tarjeta panel">
+          <div className="anillo" style={{ '--p': pct } as CSSProperties} role="img" aria-label={`${pct}% verificado`}><span>{pct}%</span></div>
+          <div className="panel-datos">
+            <p className="cifra"><b>{hechos}</b> <span>de {total} bienes verificados</span></p>
+            <dl className="kpis">
+              <div className="presente"><dt>Presentes</dt><dd>{de('presente')}</dd></div>
+              <div className="pendiente"><dt>Pendientes</dt><dd>{pendientes}</dd></div>
+              <div className="nuevo"><dt>Nuevos</dt><dd>{de('nuevo')}</dd></div>
+              <div className="otro"><dt>Otro ambiente</dt><dd>{de('otro')}</dd></div>
+            </dl>
+          </div>
+          <div className="panel-acciones">
+            <button className="principal escanear-todo" onClick={() => ir('escanear')}><Icono n="escanear" /> Escanear</button>
+            <div className="fila">
+              <button className="secundario" onClick={() => ir('bienes')}><Icono n="lista" /> Ver bienes</button>
+              <button className="secundario" onClick={() => ir('importar')}><Icono n="subir" /> Cargar lista</button>
+            </div>
+          </div>
         </section>
-        <button className="principal ancho escanear-todo" onClick={() => ir('escanear')}><Icono n="escanear" /> Escanear</button>
-        <button className="ancho" onClick={() => ir('importar')}>Cargar lista general de Patrimonio</button>
-        <ul className="lista">
+
+        <h2 className="seccion">Laboratorios</h2>
+        <ul className="labs">
           {inv.labs.map((l) => {
             const suyos = inv.bienes.filter((b) => b.labId === l.id)
             const ok = suyos.filter((b) => b.situacion !== 'pendiente').length
+            const p = suyos.length ? Math.round((ok / suyos.length) * 100) : 0
             return (
-              <li key={l.id} className="lab">
+              <li key={l.id} className="tarjeta lab">
                 <a href={`#/lab/${l.id}`}>
                   <span className="lab-num">{l.numero}</span>
                   <span className="lab-datos">
                     <b>{l.nombre}</b>
-                    <small>{suyos.length ? `${ok} de ${suyos.length} verificados` : 'Sin lista cargada'}</small>
+                    <small>{suyos.length ? `${ok} de ${suyos.length} verificados · ${p}%` : 'Sin lista cargada'}</small>
                     <Avance hechos={ok} total={suyos.length} />
                   </span>
                 </a>

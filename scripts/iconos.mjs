@@ -20,9 +20,9 @@ const color = (x, y) => {
     const d = Math.min(distancia(x, y, [58, 66], [64, 72]), distancia(x, y, [64, 72], [75, 60]))
     return d < 2.4 ? [255, 255, 255] : [37, 160, 90]
   }
-  if (Math.hypot(x - 66, y - 66) < 20) return [11, 79, 74]
+  if (Math.hypot(x - 66, y - 66) < 20) return [31, 91, 216]
   if (y > 26 && y < 68 && barras.some(([a, w]) => x >= a && x < a + w)) return [255, 255, 255]
-  return [11, 79, 74]
+  return [31, 91, 216]
 }
 for (const n of [180, 192, 512]) {
   const filas = Buffer.alloc(n * (n * 3 + 1))

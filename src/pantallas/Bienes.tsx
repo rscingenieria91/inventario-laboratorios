@@ -1,0 +1,184 @@
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { exportarExcel } from '../archivos'
+import { useInventario, type Inventario } from '../datos'
+import { claveCodigo } from '../nucleo/codigos'
+import { ETIQUETA, type Situacion } from '../nucleo/situacion'
+import { ir } from '../ruta'
+import { Barra, Etiqueta, Icono, Marca, useTarea } from './comunes'
+
+type BienVista = Inventario['bienes'][number]
+const SITUACIONES: Situacion[] = ['pendiente', 'presente', 'nuevo', 'otro']
+const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Pantalla ancha (computadora o tableta horizontal): tabla en vez de tarjetas. */
+const consulta = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : undefined
+export const useAncho = () => useSyncExternalStore(
+  (f) => { consulta?.addEventListener('change', f); return () => consulta?.removeEventListener('change', f) },
+  () => !!consulta?.matches,
+)
+
+type Columna = 'n' | 'descripcion' | 'codigo' | 'lab' | 'estado' | 'marca' | 'serie' | 'situacion' | 'fecha'
+type Filtros = Partial<Record<Columna, string>>
+
+/** Lista de bienes con búsqueda y filtros: tabla en pantalla ancha, tarjetas en el celular. */
+export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: BienVista[]; conLab: boolean }) {
+  const ancho = useAncho()
+  const [f, setF] = useState<Filtros>({})
+  const [orden, setOrden] = useState<{ col: Columna; asc: boolean }>({ col: 'n', asc: true })
+  const num = (id: string) => inv.labs.find((l) => l.id === id)?.numero ?? ''
+  const fecha = (b: BienVista) => inv.verif.get(b.id)?.fecha ?? 0
+  const filas = useMemo(() => bienes.map((b, i) => ({ b, n: i + 1 })), [bienes])
+  const cuenta = (s: Situacion) => bienes.filter((b) => b.situacion === s).length
+
+  const contiene = (valor: string, filtro?: string) => !filtro || plano(valor).includes(plano(filtro.trim()))
+  const qc = claveCodigo(f.codigo ?? '')
+  const visibles = filas.filter(({ b }) =>
+    (!f.situacion || b.situacion === f.situacion) &&
+    (!f.lab || b.labId === f.lab) &&
+    contiene(b.estado, f.estado) && contiene(`${b.marca} ${b.modelo}`, f.marca) && contiene(b.serie, f.serie) &&
+    (!qc || b.clave.includes(qc)) &&
+    (!f.descripcion || contiene(`${b.descripcion} ${b.marca} ${b.modelo} ${b.serie}`, f.descripcion) || (!!claveCodigo(f.descripcion) && b.clave.includes(claveCodigo(f.descripcion)))))
+  const valor = ({ b, n }: (typeof filas)[number], c: Columna): string | number => ({
+    n, descripcion: plano(b.descripcion), codigo: b.codigo, lab: num(b.labId), estado: b.estado, marca: plano(b.marca),
+    serie: b.serie, situacion: SITUACIONES.indexOf(b.situacion), fecha: fecha(b),
+  })[c]
+  const ordenadas = [...visibles].sort((x, y) => {
+    const a = valor(x, orden.col), c = valor(y, orden.col)
+    const r = typeof a === 'number' ? a - (c as number) : String(a).localeCompare(String(c), 'es', { numeric: true })
+    return orden.asc ? r : -r
+  })
+  const pon = (c: Columna, v: string) => setF({ ...f, [c]: v })
+  const hayFiltro = Object.values(f).some(Boolean)
+
+  const chips = (
+    <div className="filtros" role="group" aria-label="Situación">
+      <button aria-pressed={!f.situacion} onClick={() => pon('situacion', '')}>Todos <b>{bienes.length}</b></button>
+      {SITUACIONES.filter((s) => cuenta(s) || f.situacion === s).map((s) => (
+        <button key={s} className={s} aria-pressed={f.situacion === s} onClick={() => pon('situacion', s)}>{ETIQUETA[s]} <b>{cuenta(s)}</b></button>
+      ))}
+    </div>
+  )
+
+  if (!ancho) {
+    return (
+      <>
+        <div className="buscador"><Icono n="buscar" />
+          <input type="search" placeholder="Buscar por nombre, código o serie" aria-label="Buscar" value={f.descripcion ?? ''} onChange={(e) => pon('descripcion', e.target.value)} /></div>
+        {chips}
+        <ul className="lista tarjetas-bienes">
+          {ordenadas.map(({ b }) => (
+            <li key={b.id}>
+              <a className="bien" href={`#/bien/${b.id}`}>
+                <span>{b.descripcion}</span>
+                <span className="bien-pie"><Etiqueta codigo={b.codigo} />{conLab && <span className="lab-chip">{num(b.labId)}</span>}{b.estado && <small>{b.estado}</small>}</span>
+                <Marca s={b.situacion} />
+              </a>
+            </li>
+          ))}
+        </ul>
+        {!ordenadas.length && <p className="nota centro">Ningún bien coincide.</p>}
+      </>
+    )
+  }
+
+  const enc = (c: Columna, children: string, clase?: string) => (
+    <th key={c} className={clase} aria-sort={orden.col === c ? (orden.asc ? 'ascending' : 'descending') : 'none'}>
+      <button className="ordenar" onClick={() => setOrden({ col: c, asc: orden.col === c ? !orden.asc : true })}>
+        {children}<span aria-hidden="true">{orden.col === c ? (orden.asc ? '↑' : '↓') : ''}</span></button>
+    </th>
+  )
+  const filtro = (c: Columna, ph = '') => (
+    <td key={c}><input aria-label={`Filtrar ${c}`} placeholder={ph} value={f[c] ?? ''} onChange={(e) => pon(c, e.target.value)} /></td>
+  )
+  return (
+    <>
+      <div className="tabla-cabeza">
+        {chips}
+        <span className="nota">{ordenadas.length === bienes.length ? `${bienes.length} bienes` : `${ordenadas.length} de ${bienes.length} bienes`}</span>
+        {hayFiltro && <button className="enlace" onClick={() => setF({})}>Limpiar filtros</button>}
+      </div>
+      <div className="tabla-marco">
+        <table className="tabla">
+          <thead>
+            <tr>
+              {enc('n', 'N°', 'num')}
+              {enc('descripcion', 'Descripción')}
+              {enc('codigo', 'Código')}
+              {conLab && enc('lab', 'Lab.')}
+              {enc('estado', 'Estado')}
+              {enc('marca', 'Marca / modelo')}
+              {enc('serie', 'Serie')}
+              {enc('situacion', 'Situación')}
+              {enc('fecha', 'Verificado')}
+            </tr>
+            <tr className="fila-filtros">
+              <td />
+              {filtro('descripcion', 'Buscar…')}
+              {filtro('codigo')}
+              {conLab && <td><select aria-label="Filtrar laboratorio" value={f.lab ?? ''} onChange={(e) => pon('lab', e.target.value)}>
+                <option value="">Todos</option>{inv.labs.map((l) => <option key={l.id} value={l.id}>{l.numero}</option>)}</select></td>}
+              {filtro('estado')}
+              {filtro('marca')}
+              {filtro('serie')}
+              <td><select aria-label="Filtrar situación" value={f.situacion ?? ''} onChange={(e) => pon('situacion', e.target.value)}>
+                <option value="">Todas</option>{SITUACIONES.map((s) => <option key={s} value={s}>{ETIQUETA[s]}</option>)}</select></td>
+              <td />
+            </tr>
+          </thead>
+          <tbody>
+            {ordenadas.map(({ b, n }) => {
+              const v = inv.verif.get(b.id)
+              return (
+                <tr key={b.id} onClick={() => ir(`bien/${b.id}`)}>
+                  <td className="num tenue">{n}</td>
+                  <td className="desc"><a href={`#/bien/${b.id}`} onClick={(e) => e.stopPropagation()}>{b.descripcion}</a></td>
+                  <td><Etiqueta codigo={b.codigo} /></td>
+                  {conLab && <td><span className="lab-chip">{num(b.labId)}</span></td>}
+                  <td>{b.estado}</td>
+                  <td>{[b.marca, b.modelo].filter(Boolean).join(' · ')}</td>
+                  <td className="tenue">{b.serie}</td>
+                  <td><Marca s={b.situacion} />{v && v.labId !== b.labId && <small> en {num(v.labId)}</small>}</td>
+                  <td className="tenue nowrap">{v ? new Date(v.fecha).toLocaleString('es-PE', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {!ordenadas.length && <p className="nota centro">Ningún bien coincide con los filtros.</p>}
+      </div>
+    </>
+  )
+}
+
+/** Todos los bienes de todos los laboratorios, con pestañas por laboratorio. */
+export default function Bienes({ labId = '' }: { labId?: string }) {
+  const inv = useInventario()
+  const { ocupado, error, correr } = useTarea()
+  if (!inv) return null
+  const bienes = labId ? inv.bienes.filter((b) => b.labId === labId) : inv.bienes
+  return (
+    <>
+      <Barra titulo="Bienes" detalle={inv.campania.nombre} />
+      <nav className="pestanas" aria-label="Laboratorios">
+        <a href="#/bienes" aria-current={!labId ? 'page' : undefined}>Todos <span>{inv.bienes.length}</span></a>
+        {inv.labs.map((l) => (
+          <a key={l.id} href={`#/bienes/${l.id}`} aria-current={labId === l.id ? 'page' : undefined} title={l.nombre}>
+            {l.numero} <span>{inv.bienes.filter((b) => b.labId === l.id).length}</span></a>
+        ))}
+      </nav>
+      <main className="ancho-total">
+        <div className="titulo-acciones">
+          <h2>{labId ? inv.labs.find((l) => l.id === labId)?.nombre : 'Todos los laboratorios'}</h2>
+          <div className="acciones">
+            <button className="principal" onClick={() => ir(labId ? `escanear/${labId}` : 'escanear')}><Icono n="escanear" /> Escanear</button>
+            <button className="secundario" onClick={() => ir(labId ? `nuevo/${labId}` : 'importar')}><Icono n={labId ? 'mas' : 'subir'} /> {labId ? 'Agregar bien' : 'Cargar lista'}</button>
+            <button className="secundario" disabled={ocupado || !bienes.length} onClick={() => correr(() => exportarExcel(labId || undefined))}><Icono n="bajar" /> {ocupado ? 'Preparando…' : 'Excel'}</button>
+          </div>
+        </div>
+        {error && <p className="aviso mal" role="alert">{error}</p>}
+        {bienes.length ? <ListaBienes key={labId} inv={inv} bienes={bienes} conLab={!labId} />
+          : <div className="vacio"><h2>Aún no hay bienes</h2><p>Carga la lista de Patrimonio o empieza a escanear.</p></div>}
+      </main>
+    </>
+  )
+}

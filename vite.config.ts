@@ -19,7 +19,7 @@ export default defineConfig({
         lang: 'es',
         display: 'standalone',
         orientation: 'portrait',
-        theme_color: '#0b4f4a',
+        theme_color: '#ffffff',
         background_color: '#eef1f0',
         icons: [
           { src: 'icono-192.png', sizes: '192x192', type: 'image/png' },
