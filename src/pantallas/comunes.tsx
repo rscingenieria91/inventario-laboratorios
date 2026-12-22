@@ -6,7 +6,7 @@ import { useSincronizacion } from '../sinc'
 const TRAZOS = {
   atras: 'M15 5l-7 7 7 7',
   ajustes: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 104 0 2 2 0 10-4 0M6 17a2 2 0 104 0 2 2 0 10-4 0',
-  escanear: 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 8v8M11 8v8M14 8v8M16.5 8v8',
+  escanear: 'M4 8V5a1 1 0 011-1h3M16 4h3a1 1 0 011 1v3M20 16v3a1 1 0 01-1 1h-3M8 20H5a1 1 0 01-1-1v-3M8 8h3v3H8zM13 8h3v3h-3zM8 13h3v3H8zM13 13h1M16 13v3M13 16h1',
   camara: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4',
   luz: 'M13 3L6 13h5l-1 8 7-10h-5z',
   mas: 'M12 5v14M5 12h14',

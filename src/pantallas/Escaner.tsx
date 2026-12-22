@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useInventario } from '../datos'
 import { buscarLectura, campaniaActual, db, marcarPresente, quitarPresente, type Bien, type Lab } from '../db'
-import { avisar, Confirmador, errorDeCamara, leerImagen } from '../lector'
+import { avisar, errorDeCamara, leerImagen } from '../lector'
 import { ir, volver } from '../ruta'
+import { listaDeLaHoja, useSincronizacion } from '../sinc'
 import { Etiqueta, Icono } from './comunes'
 
 type Resultado =
@@ -25,6 +26,8 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
   const [manual, setManual] = useState('')
   const [aviso, setAviso] = useState('')
   const general = !labId
+  useSincronizacion() // vuelve a dibujar cuando llega la lista
+  const lista = listaDeLaHoja()
 
   const procesar = async (texto: string, metodo: 'escaneo' | 'manual') => {
     const r = await buscarLectura(texto, labId || undefined)
@@ -62,25 +65,19 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     let vivo = true
     let flujo: MediaStream | undefined
     let espera: ReturnType<typeof setTimeout>
-    let turno = 0
     const lienzo = document.createElement('canvas')
     const ctx = lienzo.getContext('2d', { willReadFrequently: true })!
-    const confirmador = new Confirmador()
 
     const ciclo = async () => {
       const v = video.current
       if (vivo && v && v.videoWidth && !pausa.current && !document.hidden) {
-        const w = v.videoWidth
-        const h = v.videoHeight
-        const lado = Math.min(w, h) * 0.75
-        // Se alternan dos recortes: la franja central (códigos de barras, sin leer la etiqueta vecina)
-        // y un cuadrado central (códigos QR, que no caben en la franja).
-        const [x, y, rw, rh] = turno++ % 2 === 0 ? [0, h * 0.3, w, h * 0.4] : [(w - lado) / 2, (h - lado) / 2, lado, lado]
-        lienzo.width = Math.round(rw)
-        lienzo.height = Math.round(rh)
-        ctx.drawImage(v, x, y, rw, rh, 0, 0, lienzo.width, lienzo.height)
+        // Cuadrado central, para no leer la etiqueta vecina.
+        const lado = Math.round(Math.min(v.videoWidth, v.videoHeight) * 0.85)
+        if (lienzo.width !== lado) lienzo.width = lienzo.height = lado
+        ctx.drawImage(v, (v.videoWidth - lado) / 2, (v.videoHeight - lado) / 2, lado, lado, 0, 0, lado, lado)
         try {
-          const t = confirmador.recibir(await leerImagen(ctx.getImageData(0, 0, lienzo.width, lienzo.height)))
+          // Basta una lectura: el QR trae su propia corrección de errores.
+          const t = await leerImagen(ctx.getImageData(0, 0, lado, lado))
           const r = reciente.current
           if (t && vivo && !pausa.current) {
             const repetido = t === r.codigo && Date.now() < r.hasta
@@ -92,7 +89,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
           return
         }
       }
-      if (vivo) espera = setTimeout(ciclo, 60)
+      if (vivo) espera = setTimeout(ciclo, 15)
     }
 
     void (async () => {
@@ -137,7 +134,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     if (!f) return
     const t = await leerImagen(f).catch(() => null)
     if (t) await procesar(t, 'escaneo')
-    else setAviso('No se distingue un código en la foto. Acércate más o escríbelo.')
+    else setAviso('No se distingue un QR en la foto. Acércate más o escríbelo.')
   }
   const suyos = general ? inv.bienes : inv.bienes.filter((b) => b.labId === labId)
   const hechos = suyos.filter((b) => b.situacion !== 'pendiente').length
@@ -148,6 +145,13 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     const l = labDe(b.labId)
     return l && <p className="ubicacion"><b>{l.numero}</b> {l.nombre}</p>
   }
+
+  const faltaLista = lista !== 'recibida' && (
+    <div className="aviso mal">
+      <p>{lista === 'sinConectar' ? 'Este equipo no está conectado a la hoja de Google' : 'Este equipo aún no ha recibido la lista de la hoja'}: solo busca entre los {inv.bienes.length} bienes guardados aquí.</p>
+      <button onClick={() => ir('ajustes')}>{lista === 'sinConectar' ? 'Conectar la hoja' : 'Ver la conexión'}</button>
+    </div>
+  )
 
   return (
     <div className="visor">
@@ -166,8 +170,9 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
       <section className="hoja" aria-live="polite">
         {!res && (
           <>
+            {faltaLista}
             {aviso && <p className="aviso mal">{aviso}</p>}
-            <p className="nota">Apunta al código de barras o al QR de la etiqueta{general ? '; cada bien se ubica solo en su laboratorio.' : '.'}</p>
+            <p className="nota">Apunta al QR de la etiqueta{general ? '; cada bien se ubica solo en su laboratorio.' : '.'}</p>
             <form className="fila" onSubmit={(e) => { e.preventDefault(); void procesar(manual, 'manual'); setManual('') }}>
               <input placeholder="O escribe el código" aria-label="Código" autoComplete="off" autoCapitalize="characters" value={manual} onChange={(e) => setManual(e.target.value)} />
               <button disabled={!manual.trim()}>Buscar</button>
@@ -204,8 +209,9 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
         )}
         {res?.tipo === 'desconocido' && (
           <>
-            <h2 className="desconocido">No está en la base de datos</h2>
+            <h2 className="desconocido">{faltaLista ? 'No está en este equipo' : 'No está en la base de datos'}</h2>
             <Etiqueta codigo={res.codigo} />
+            {faltaLista}
             {general && res.labEtiqueta ? (
               <>
                 <p className="nota">Su etiqueta indica el ambiente {res.ambiente}:</p>

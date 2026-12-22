@@ -15,7 +15,7 @@ export default defineConfig({
       manifest: {
         name: 'Inventario de Laboratorios',
         short_name: 'Inventario',
-        description: 'Verificación de bienes por código de barras',
+        description: 'Verificación de bienes por código QR',
         lang: 'es',
         display: 'standalone',
         orientation: 'portrait',

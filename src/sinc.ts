@@ -13,6 +13,10 @@ export const leerConexion = (): Conexion | null => {
   try { return JSON.parse(localStorage.getItem(CONEXION) ?? 'null') } catch { return null }
 }
 
+/** Si este equipo tiene la lista de la hoja: sin ella, no encontrar un código no significa que no exista. */
+export const listaDeLaHoja = (): 'sinConectar' | 'sinRecibir' | 'recibida' =>
+  !leerConexion() ? 'sinConectar' : localStorage.getItem(REV) === null ? 'sinRecibir' : 'recibida'
+
 export interface Estado {
   fase: 'local' | 'listo' | 'enviando' | 'sinRed' | 'error'
   pendientes: number

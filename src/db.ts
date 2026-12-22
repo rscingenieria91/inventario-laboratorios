@@ -99,7 +99,7 @@ export async function buscarPorCodigo(codigo: string, labId?: string): Promise<B
   return hallados.find((b) => b.labId === labId) ?? hallados[0]
 }
 
-/** Busca el bien de una lectura (código de barras o QR) y el laboratorio que indica la etiqueta, si lo indica. */
+/** Busca el bien de una lectura (QR o código escrito) y el laboratorio que indica la etiqueta, si lo indica. */
 export async function buscarLectura(texto: string, labId?: string) {
   const { candidatos, ambiente } = interpretarLectura(texto)
   const labEtiqueta = ambiente ? labDeUbicacion(ambiente, await db.labs.toArray()) : undefined

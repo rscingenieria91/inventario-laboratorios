@@ -1,8 +1,8 @@
 # Inventario de Laboratorios
 
-App web para el celular que verifica los bienes de cada laboratorio escaneando su código de barras.
+App web para el celular que verifica los bienes de cada laboratorio escaneando el QR de su etiqueta.
 
-- **Escanear:** código de barras o QR de la etiqueta. Desde el inicio, cada bien se ubica solo en su laboratorio; un bien desconocido se propone en el ambiente que indica su QR (p. ej. 001LA3507 → 504). Desde un laboratorio, avisa si el bien pertenece a otro.
+- **Escanear:** QR de la etiqueta (no lee códigos de barras). Desde el inicio, cada bien se ubica solo en su laboratorio; un bien desconocido se propone en el ambiente que indica su QR (p. ej. 001LA3507 → 504). Desde un laboratorio, avisa si el bien pertenece a otro.
 - **Código desconocido:** se registra a mano (nombre, estado, marca, serie…) con fotos.
 - **Cargar lista:** Excel `.xlsx` con columnas CODIGO y DESCRIPCION (también ESTADO, MARCA, MODELO, SERIE, USO, OBSERVACIONES).
 - **Lista general de Patrimonio:** un Excel con columna AMBIENTE (o una hoja por laboratorio) se reparte entre los laboratorios; actualiza datos y laboratorio de los bienes existentes sin borrar nada. Antes de cargar muestra qué es nuevo, qué cambia, qué se mueve, qué ya no figura y qué parece reetiquetado. Reconoce el formato IDBIEN / AMBIENTE. Una lista propia sin ambiente completa los detalles (estado, marca, uso…) y Patrimonio no los pisa.

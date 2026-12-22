@@ -1,32 +1,16 @@
 import { prepareZXingModule, readBarcodes, type ReaderOptions } from 'zxing-wasm/reader'
 import rutaWasm from 'zxing-wasm/reader/zxing_reader.wasm?url'
 
-// El lector viaja dentro de la app: así funciona sin internet.
-prepareZXingModule({ overrides: { locateFile: () => rutaWasm } })
+// El lector viaja dentro de la app (funciona sin internet) y se prepara al abrirla, no en el primer escaneo.
+void prepareZXingModule({ overrides: { locateFile: () => rutaWasm }, fireImmediately: true })?.catch(() => { /* se reintenta al leer */ })
 
-const OPCIONES: ReaderOptions = {
-  formats: ['Code128', 'Code39', 'Code93', 'Codabar', 'ITF', 'EAN13', 'EAN8', 'UPCA', 'UPCE', 'QRCode', 'DataMatrix', 'PDF417'],
-  tryHarder: true,
-  maxNumberOfSymbols: 1,
-}
+// Las etiquetas de Patrimonio solo llevan QR. Buscar también códigos de barras hace cada lectura varias veces más lenta.
+const OPCIONES: ReaderOptions = { formats: ['QRCode'], tryHarder: true, maxNumberOfSymbols: 1 }
 
 export async function leerImagen(imagen: ImageData | Blob): Promise<string | null> {
   const r = await readBarcodes(imagen, OPCIONES)
   const t = r.find((x) => x.isValid)?.text.trim()
   return t && t.length >= 4 ? t : null
-}
-
-/** Exige dos lecturas iguales seguidas: los códigos de barras cortados por el borde pueden leerse mal. */
-export class Confirmador {
-  private ultimo: string | null = null
-  private momento = 0
-  recibir(t: string | null, ahora = Date.now()): string | null {
-    if (!t) return null
-    const igual = t === this.ultimo && ahora - this.momento < 1500
-    this.ultimo = t
-    this.momento = ahora
-    return igual ? t : null
-  }
 }
 
 export function errorDeCamara(e: unknown): string {

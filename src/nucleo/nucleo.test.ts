@@ -23,7 +23,7 @@ describe('códigos', () => {
 })
 
 describe('etiquetas con QR', () => {
-  it('un código de barras trae solo el código', () => {
+  it('un QR puede traer solo el código', () => {
     expect(interpretarLectura('210000000085')).toEqual({ candidatos: ['210000000085'], ambiente: '' })
   })
   it('saca el código y el ambiente de un QR con varios datos', () => {

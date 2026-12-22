@@ -22,7 +22,7 @@ const AMBIENTE = /(?<![A-Z0-9])\d{3}[A-Z]{2}\d{4}(?![A-Z0-9])/
 export interface Lectura { candidatos: string[]; ambiente: string }
 
 /**
- * Interpreta lo que leyó la cámara. Un código de barras trae solo el código; un QR puede traer
+ * Interpreta lo que leyó la cámara o se escribió. Un QR puede traer solo el código o
  * además la descripción, el ambiente o una dirección web. Devuelve los posibles códigos del bien,
  * del más probable al menos (los más largos en dígitos primero), y el ambiente si aparece.
  */
