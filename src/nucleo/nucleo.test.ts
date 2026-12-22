@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import type { Bien, Lab, Verificacion } from '../db'
+import { claveCodigo, limpiarCodigo } from './codigos'
+import { crearReporte, leerExcel } from './excel'
+import { leerFilas } from './importar'
+import { situacion } from './situacion'
+
+describe('códigos', () => {
+  it('recupera códigos que Excel guardó en notación científica o con decimales', () => {
+    expect(limpiarCodigo('9.90000010142E11')).toBe('990000010142')
+    expect(limpiarCodigo('672275190001.0')).toBe('672275190001')
+    expect(limpiarCodigo(170000003562)).toBe('170000003562')
+  })
+  it('trata S/C y espacios como sin código', () => {
+    for (const v of ['S/C', ' s/n ', '\n          ', '-', null, undefined]) expect(limpiarCodigo(v)).toBe('')
+  })
+  it('compara sin importar guiones, minúsculas ni ceros a la izquierda', () => {
+    expect(claveCodigo('bi-0045881')).toBe(claveCodigo('BI0045881'))
+    expect(claveCodigo('001234567')).toBe(claveCodigo(1234567))
+    expect(claveCodigo('BI0045881')).not.toBe(claveCodigo('BI45881'))
+  })
+})
+
+describe('lectura de listas', () => {
+  it('lee la lista, conserva bienes sin código y omite leyendas, totales y repetidos', () => {
+    const r = leerFilas([
+      ['TALLER 108'],
+      ['NRO', 'CODIGO', 'DESCRIPCIÓN', 'ESTADO EN FUENTE', 'MARCA', 'OBSERVACIONES'],
+      ['1.0', '9.90000010142E11', '01 CAJA DE JUEGO DE DADO', '5.0', 'Stanley'],
+      ['\n    ', '\n    ', 'TALADRO BOSCH', '5.0'],
+      [2, 'BI0045881', 'BRAZO ROBOT', 'BUENO'],
+      [2, 'BI0045881', 'ARTIFICIAL - :', 'BUENO'],
+      [null, 'VALOR', 'ESTADO DE LOS EQUIPOS'],
+      [null, '1.0', 'Totalmente inoperativo'],
+      [null, null, null, 'Total informado', { formula: 'SUM(D1)', result: 34 }],
+    ])!
+    expect(r.bienes.map((b) => [b.codigo, b.descripcion, b.estado])).toEqual([
+      ['990000010142', '01 CAJA DE JUEGO DE DADO', '5'],
+      ['', 'TALADRO BOSCH', '5'],
+      ['BI0045881', 'BRAZO ROBOT', 'BUENO'],
+    ])
+    expect(r.omitidas.map((o) => o.fila)).toEqual([6, 7, 8])
+  })
+  it('devuelve null sin encabezado', () => expect(leerFilas([['a', 'b'], [1, 2]])).toBeNull())
+})
+
+const labs: Lab[] = [
+  { id: 'a', numero: '101', nombre: 'Control', ambiente: 'X', mod: 0, sinc: 0 },
+  { id: 'b', numero: '104', nombre: 'Agro', ambiente: 'Y', mod: 0, sinc: 0 },
+]
+const bien = (id: string, extra: Partial<Bien> = {}): Bien => ({
+  id, clave: id, mod: 0, sinc: 0, codigo: `67227519000${id}`, descripcion: `Bien ${id}`, estado: 'BUENO', marca: '', modelo: '', serie: '', uso: '',
+  observaciones: '', labId: 'a', origen: 'lista', campaniaId: 'c', creado: +id, ...extra,
+})
+const verif = (bienId: string, labId = 'a', campaniaId = 'c'): Verificacion => ({ id: bienId + campaniaId, bienId, labId, campaniaId, metodo: 'escaneo', fecha: 1, mod: 0, sinc: 0 })
+
+describe('situación y reporte', () => {
+  it('distingue presente, otro ambiente, nuevo y pendiente', () => {
+    expect(situacion(bien('1'), verif('1'), 'c')).toBe('presente')
+    expect(situacion(bien('1'), verif('1', 'b'), 'c')).toBe('otro')
+    expect(situacion(bien('1', { origen: 'manual' }), verif('1'), 'c')).toBe('nuevo')
+    expect(situacion(bien('1', { origen: 'manual', campaniaId: 'vieja' }), verif('1'), 'c')).toBe('presente')
+    expect(situacion(bien('1'), undefined, 'c')).toBe('pendiente')
+  })
+  it('exporta un Excel que se puede volver a cargar, ignorando inventarios anteriores', async () => {
+    const libro = await crearReporte({
+      campania: { id: 'c', nombre: 'Inventario 2026', creada: 1, mod: 0, sinc: 0 }, labs,
+      bienes: [bien('1'), bien('2'), bien('3', { origen: 'manual' }), bien('4')],
+      verificaciones: [verif('1'), verif('2', 'b'), verif('3'), verif('4', 'a', 'vieja')], fotos: new Map(),
+    })
+    const datos = (await libro.xlsx.writeBuffer()) as unknown as ArrayBuffer
+    expect((libro.getWorksheet('Resumen')!.getRow(5).values as unknown[]).slice(4)).toEqual([4, 1, 1, 1, 1])
+    const situaciones = [2, 3, 4, 5].map((n) => libro.getWorksheet('101 Control')!.getRow(n).getCell(4).value)
+    expect(situaciones).toEqual(['PRESENTE', 'EN OTRO AMBIENTE', 'NUEVO', 'NO ENCONTRADO'])
+    const [hoja] = await leerExcel(datos)
+    expect(hoja.lectura.bienes.map((b) => b.codigo)).toEqual(['672275190001', '672275190002', '672275190003', '672275190004'])
+  })
+})
