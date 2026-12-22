@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useInventario } from '../datos'
-import { actualizarConLista, type Lab, type ResultadoActualizacion } from '../db'
+import { actualizarConLista, type Lab } from '../db'
+import { planificar, type Plan } from '../nucleo/actualizar'
 import { claveCodigo, labDeUbicacion } from '../nucleo/codigos'
 import { leerExcel } from '../nucleo/excel'
 import type { FilaBien } from '../nucleo/importar'
@@ -8,6 +9,34 @@ import { ir } from '../ruta'
 import { Barra, Etiqueta, useTarea } from './comunes'
 
 type Hojas = Awaited<ReturnType<typeof leerExcel>>
+const CAMPO: Record<keyof FilaBien, string> = {
+  codigo: 'Código', descripcion: 'Descripción', estado: 'Estado', marca: 'Marca', modelo: 'Modelo', serie: 'Serie', uso: 'Uso', observaciones: 'Observaciones',
+}
+
+/** Qué cambia (o cambió) con la lista, por grupos. */
+function Cambios({ plan, num }: { plan: Plan; num: (id: string) => string }) {
+  const cod = (c: string) => c || 'sin código'
+  const grupos: { titulo: string; nota?: string; alerta?: boolean; items: string[] }[] = [
+    { titulo: 'Nuevos', items: plan.nuevos.map((n) => `${num(n.labId)}: ${n.bien.descripcion} (${cod(n.bien.codigo)})`) },
+    { titulo: 'Con datos distintos', nota: 'Quedan los datos de la lista.', items: plan.cambios.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). ` +
+      Object.entries(c.campos).map(([k, v]) => `${CAMPO[k as keyof FilaBien]}: ${c.previo[k as keyof FilaBien] || 'vacío'} → ${v}`).join('; ')) },
+    { titulo: 'Cambian de laboratorio', items: plan.movidos.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}): del ${num(c.previo.labId)} al ${num(c.labId)}`) },
+    { titulo: 'Ya no figuran en la lista', nota: 'Se conservan. Si alguno se dio de baja, elimínalo desde su ficha.', items: plan.ausentes.map((b) => `${num(b.labId)}: ${b.descripcion} (${cod(b.codigo)})`) },
+    { titulo: 'Posibles duplicados', alerta: true, nota: 'Uno nuevo y uno que ya no figura parecen el mismo bien. Quizá se le cambió el código.',
+      items: plan.parecidos.map((x) => `${x.antes.descripcion}: antes ${cod(x.antes.codigo)}, ahora ${cod(x.ahora.bien.codigo)}`) },
+  ]
+  return (
+    <div className="lista cambios">
+      {grupos.filter((g) => g.items.length).map((g) => (
+        <details key={g.titulo} className={g.alerta ? 'reparto alerta' : 'reparto'}><summary>{g.titulo}<span>{g.items.length}</span></summary>
+          {g.nota && <p className="nota">{g.nota}</p>}
+          <ul>{g.items.map((t, i) => <li key={i}>{t}</li>)}</ul></details>
+      ))}
+      {plan.iguales > 0 && <p className="nota">{plan.iguales} sin cambios</p>}
+    </div>
+  )
+}
+
 interface Fila { bien: FilaBien; ubicacion: string; hoja: string; lab?: Lab }
 
 /** Reparte una lista de Patrimonio (de uno o varios ambientes) entre los laboratorios, según su ambiente. */
@@ -34,7 +63,7 @@ export default function ImportarGeneral() {
   const inv = useInventario()
   const [hojas, setHojas] = useState<Hojas>([])
   const [destinoSin, setDestinoSin] = useState('')
-  const [listo, setListo] = useState<ResultadoActualizacion | null>(null)
+  const [listo, setListo] = useState<Plan | null>(null)
   const { ocupado, error, correr } = useTarea()
   const reparto = useMemo(() => (inv && hojas.length ? repartir(hojas, inv.labs) : null), [hojas, inv])
   if (!inv) return null
@@ -57,6 +86,7 @@ export default function ImportarGeneral() {
     ...filas.filter((f) => f.lab).map((f) => ({ bien: f.bien, labId: f.lab!.id })),
     ...(destinoSin ? sinUbicacion.map((f) => ({ bien: f.bien, labId: destinoSin })) : []),
   ]
+  const plan = aCargar.length ? planificar(inv.bienes, aCargar) : null
   const otrosAmbientes = [...new Set(otros.map((f) => f.ubicacion))]
 
   return (
@@ -66,11 +96,7 @@ export default function ImportarGeneral() {
         {listo ? (
           <div className="vacio resultado">
             <h2>Lista cargada</h2>
-            <p><b>{listo.nuevos}</b> bienes nuevos y <b>{listo.actualizados}</b> actualizados con los datos de la lista.</p>
-            {listo.movidos.length > 0 && <details className="aviso" open><summary>{listo.movidos.length} cambiaron de laboratorio</summary>
-              <ul>{listo.movidos.map((m) => <li key={m.codigo + m.a}>{m.descripcion} ({m.codigo || 'sin código'}): del {labNum(m.de)} al {labNum(m.a)}</li>)}</ul></details>}
-            {listo.ausentes.length > 0 && <details className="aviso"><summary>{listo.ausentes.length} de la lista anterior ya no figuran (se conservan)</summary>
-              <ul>{listo.ausentes.map((a, i) => <li key={i}>{labNum(a.labId)}: {a.descripcion} ({a.codigo || 'sin código'})</li>)}</ul></details>}
+            <Cambios plan={listo} num={labNum} />
           </div>
         ) : (
           <>
@@ -98,6 +124,7 @@ export default function ImportarGeneral() {
                     </select></label>
                   </div>
                 )}
+                {plan && inv.bienes.length > 0 && <><h2 className="seccion">Qué cambiará al cargar</h2><Cambios plan={plan} num={labNum} /></>}
                 {reparto.repetidos > 0 && <p className="nota">{reparto.repetidos} filas con códigos repetidos se tomaron una sola vez.</p>}
                 {hojas.some((h) => h.lectura.omitidas.length) && <details className="aviso"><summary>Filas omitidas: {hojas.reduce((n, h) => n + h.lectura.omitidas.length, 0)}</summary>
                   <ul>{hojas.flatMap((h) => h.lectura.omitidas.map((o) => <li key={h.hoja + o.fila}>{h.hoja}, fila {o.fila}: {o.motivo}</li>))}</ul></details>}

@@ -46,7 +46,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
       avisar('alerta')
       setRes({ tipo: 'otro', bien })
     } else {
-      await marcarPresente(bien, bien.labId, metodo)
+      await marcarPresente(bien, bien.labId, general ? 'general' : metodo)
       avisar('ok')
       setRes({ tipo: 'ok', bien })
     }

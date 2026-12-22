@@ -66,7 +66,7 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
       const donde = v && lab.get(v.labId)
       const f = h.addRow([
         i + 1, b.codigo || 'SIN CÓDIGO', b.descripcion, s === 'pendiente' ? 'NO ENCONTRADO' : ETIQUETA[s].toUpperCase(), b.estado, b.marca,
-        b.modelo, b.serie, b.uso, b.observaciones, donde ? donde.numero : '', v ? fechaHora(v.fecha) : '', v ? v.metodo.toUpperCase() : '', '',
+        b.modelo, b.serie, b.uso, b.observaciones, donde ? donde.numero : '', v ? fechaHora(v.fecha) : '', v ? (v.metodo === 'general' ? 'ESCANEO' : v.metodo.toUpperCase()) : '', '',
       ])
       f.alignment = { vertical: 'top', wrapText: true }
       f.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR[s] } }

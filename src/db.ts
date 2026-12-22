@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './nucleo/codigos'
+import { planificar, type FilaDestino, type Plan } from './nucleo/actualizar'
 import type { FilaBien } from './nucleo/importar'
 
 /** `mod`: momento del último cambio (gana el más reciente). `sinc`: 0 = falta enviarlo a la hoja. */
@@ -21,7 +22,8 @@ export interface Verificacion extends Sinc {
   bienId: string
   /** Ambiente donde se encontró, que puede no ser el asignado. */
   labId: string
-  metodo: 'escaneo' | 'manual'
+  /** 'general': se verificó sin decir dónde estaba; se supone que en su laboratorio asignado. */
+  metodo: 'escaneo' | 'manual' | 'general'
   fecha: number
 }
 /** La imagen falta mientras no se descargue de Drive; `archivoId` falta mientras no se suba. */
@@ -112,6 +114,11 @@ export async function marcarPresente(bien: Bien, labId: string, metodo: Verifica
   const c = await campaniaActual()
   await db.verificaciones.put(local<Verificacion>({ id: `${c.id}|${bien.id}`, campaniaId: c.id, bienId: bien.id, labId, metodo, fecha: Date.now() }))
 }
+/** Si el bien se verificó sin observar el lugar, la verificación acompaña el cambio de laboratorio. */
+async function seguirTraslado(bienId: string, de: string, a: string) {
+  const v = await db.verificaciones.get(`${(await campaniaActual()).id}|${bienId}`)
+  if (v?.metodo === 'general' && v.labId === de) await db.verificaciones.put({ ...v, labId: a, ...cambiado() })
+}
 export async function quitarPresente(bienId: string) {
   await borrar('verificaciones', [`${(await campaniaActual()).id}|${bienId}`])
 }
@@ -129,6 +136,7 @@ export async function guardarBien(datos: FilaBien & { id?: string; labId: string
     ...datos, id, codigo, clave,
   })
   await db.bienes.put(bien)
+  if (previo && previo.labId !== bien.labId) await seguirTraslado(id, previo.labId, bien.labId)
   return bien
 }
 
@@ -178,63 +186,29 @@ export async function importarBienes(labId: string, filas: FilaBien[]): Promise<
   })
 }
 
-export interface ResultadoActualizacion {
-  nuevos: number
-  actualizados: number
-  /** Bienes que la lista pone en otro laboratorio que el registrado. */
-  movidos: { codigo: string; descripcion: string; de: string; a: string }[]
-  /** Bienes de la lista anterior de esos laboratorios que ya no figuran en la nueva (no se borran). */
-  ausentes: { codigo: string; descripcion: string; labId: string }[]
-}
-
-const CAMPOS: (keyof FilaBien)[] = ['codigo', 'descripcion', 'estado', 'marca', 'modelo', 'serie', 'uso', 'observaciones']
-
 /**
  * Aplica una lista actualizada de Patrimonio: la lista manda sobre los datos y el laboratorio asignado.
- * No borra nada ni toca lo ya verificado; los campos vacíos de la lista no borran lo que se había anotado.
+ * No borra nada; los campos vacíos de la lista no borran lo que se había anotado.
  */
-export async function actualizarConLista(filas: { bien: FilaBien; labId: string }[]): Promise<ResultadoActualizacion> {
-  const campaniaId = (await campaniaActual()).id
-  return db.transaction('rw', db.bienes, async () => {
+export async function actualizarConLista(filas: FilaDestino[]): Promise<Plan> {
+  return db.transaction('rw', [db.bienes, db.verificaciones, db.campanias], async () => {
+    const campaniaId = (await campaniaActual()).id
     const todos = await db.bienes.toArray()
+    const plan = planificar(todos, filas)
     const ids = new Set(todos.map((b) => b.id))
-    const porClave = new Map(todos.filter((b) => b.clave).map((b) => [b.clave, b]))
-    const sinCodigo = todos.filter((b) => !b.clave)
-    const vistos = new Set<string>()
-    const r: ResultadoActualizacion = { nuevos: 0, actualizados: 0, movidos: [], ausentes: [] }
-    const guardar: Bien[] = []
-    filas.forEach(({ bien: f, labId }, i) => {
-      const clave = claveCodigo(f.codigo)
-      let previo = clave ? porClave.get(clave) : undefined
-      if (!clave) {
-        const j = sinCodigo.findIndex((b) => b.labId === labId && b.descripcion === f.descripcion)
-        if (j >= 0) previo = sinCodigo.splice(j, 1)[0]
-      }
-      if (!previo) {
-        const id = idPara(clave, (x) => ids.has(x))
-        ids.add(id)
-        vistos.add(id)
-        guardar.push(local<Bien>({ ...f, id, clave, labId, origen: 'lista', campaniaId, creado: Date.now() + i }))
-        r.nuevos++
-        return
-      }
-      vistos.add(previo.id)
-      const cambios: Partial<Bien> = Object.fromEntries(CAMPOS.filter((k) => f[k] && f[k] !== previo[k]).map((k) => [k, f[k]]))
-      if (previo.labId !== labId) {
-        r.movidos.push({ codigo: previo.codigo, descripcion: previo.descripcion, de: previo.labId, a: labId })
-        cambios.labId = labId
-      }
-      if (previo.origen !== 'lista') cambios.origen = 'lista'
-      if (Object.keys(cambios).length) {
-        guardar.push({ ...previo, ...cambios, clave: claveCodigo(cambios.codigo ?? previo.codigo), ...cambiado() })
-        r.actualizados++
-      }
+    const guardar = new Map<string, Bien>()
+    plan.nuevos.forEach(({ bien, labId }, i) => {
+      const clave = claveCodigo(bien.codigo)
+      const id = idPara(clave, (x) => ids.has(x))
+      ids.add(id)
+      guardar.set(id, local<Bien>({ ...bien, id, clave, labId, origen: 'lista', campaniaId, creado: Date.now() + i }))
     })
-    const cubiertos = new Set(filas.map((f) => f.labId))
-    r.ausentes = todos
-      .filter((b) => b.origen === 'lista' && cubiertos.has(b.labId) && !vistos.has(b.id))
-      .map((b) => ({ codigo: b.codigo, descripcion: b.descripcion, labId: b.labId }))
-    await db.bienes.bulkPut(guardar)
-    return r
+    for (const { previo, labId, campos } of [...plan.cambios, ...plan.movidos]) {
+      guardar.set(previo.id, { ...previo, ...campos, labId, origen: 'lista', clave: claveCodigo(campos.codigo ?? previo.codigo), ...cambiado() })
+    }
+    for (const b of plan.adoptados) if (!guardar.has(b.id)) guardar.set(b.id, { ...b, origen: 'lista', ...cambiado() })
+    await db.bienes.bulkPut([...guardar.values()])
+    for (const { previo, labId } of plan.movidos) await seguirTraslado(previo.id, previo.labId, labId)
+    return plan
   })
 }

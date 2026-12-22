@@ -3,6 +3,7 @@ import type { Bien, Lab, Verificacion } from '../db'
 import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './codigos'
 import { crearReporte, leerExcel } from './excel'
 import { leerFilas } from './importar'
+import { planificar } from './actualizar'
 import { situacion } from './situacion'
 
 describe('códigos', () => {
@@ -86,6 +87,30 @@ const bien = (id: string, extra: Partial<Bien> = {}): Bien => ({
   observaciones: '', labId: 'a', origen: 'lista', campaniaId: 'c', creado: +id, ...extra,
 })
 const verif = (bienId: string, labId = 'a', campaniaId = 'c'): Verificacion => ({ id: bienId + campaniaId, bienId, labId, campaniaId, metodo: 'escaneo', fecha: 1, mod: 0, sinc: 0 })
+
+describe('lista actualizada', () => {
+  const fila = (b: Bien, labId = b.labId, extra: Partial<Bien> = {}) => {
+    const { codigo, descripcion, estado, marca, modelo, serie, uso, observaciones } = { ...b, ...extra }
+    return { labId, bien: { codigo, descripcion, estado, marca, modelo, serie, uso, observaciones } }
+  }
+  const reg = (id: string, extra: Partial<Bien> = {}) => { const b = bien(id, extra); return { ...b, clave: claveCodigo(b.codigo) } }
+  it('separa nuevos, cambios, traslados, adoptados, ausentes e iguales', () => {
+    const r = [reg('1'), reg('2'), reg('3'), reg('4', { origen: 'manual' }), reg('5'), reg('6', { labId: 'b' })]
+    const p = planificar(r, [fila(r[0]), fila(r[1], 'a', { estado: 'MALO', marca: '' }), fila(r[2], 'b'), fila(r[3]), fila(reg('9'))])
+    expect(p.iguales).toBe(1)
+    expect(p.cambios.map((c) => [c.previo.id, c.campos])).toEqual([['2', { estado: 'MALO' }]])
+    expect(p.movidos.map((c) => [c.previo.id, c.labId])).toEqual([['3', 'b']])
+    expect(p.adoptados.map((b) => b.id)).toEqual(['4'])
+    expect(p.nuevos.map((n) => n.bien.codigo)).toEqual(['672275190009'])
+    expect(p.ausentes.map((b) => b.id)).toEqual(['5', '6'])
+    expect(p.parecidos).toEqual([])
+  })
+  it('avisa de un bien que parece reetiquetado', () => {
+    const r = [reg('1', { serie: 'SN-4401' }), reg('2')]
+    const p = planificar(r, [fila(r[0], 'b', { codigo: '210000000001', descripcion: 'Otro nombre' }), fila(r[1], 'a', { codigo: '210000000002' })])
+    expect(p.parecidos.map((x) => [x.antes.id, x.ahora.bien.codigo])).toEqual([['1', '210000000001'], ['2', '210000000002']])
+  })
+})
 
 describe('situación y reporte', () => {
   it('distingue presente, otro ambiente, nuevo y pendiente', () => {
