@@ -5,7 +5,7 @@ import { claveCodigo } from '../nucleo/codigos'
 import { GRUPOS, grupoEstado } from '../nucleo/estado'
 import { ETIQUETA, type Situacion } from '../nucleo/situacion'
 import { ir, useRuta } from '../ruta'
-import { Barra, Estado, Etiqueta, Icono, Marca, useTarea } from './comunes'
+import { Barra, Estado, Etiqueta, Icono, Marca, PestanasTipo, useTarea } from './comunes'
 
 type BienVista = Inventario['bienes'][number]
 const SITUACIONES: Situacion[] = ['pendiente', 'presente', 'nuevo', 'otro', 'baja']
@@ -166,17 +166,21 @@ export function ListaBienes({ inv, bienes, conLab }: { inv: Inventario; bienes: 
 export default function Bienes({ labId = '' }: { labId?: string }) {
   const inv = useInventario()
   const { ocupado, error, correr } = useTarea()
+  const tipo = useRuta().consulta.get('tipo') === 'mobiliario' ? 'mobiliario' : 'equipo'
   if (!inv) return null
+  const delTipo = tipo === 'equipo' ? inv.equipos : inv.mobiliario
+  const sufijo = tipo === 'mobiliario' ? '?tipo=mobiliario' : ''
   const enBajas = labId === 'bajas'
-  const bienes = enBajas ? inv.bajas : labId ? inv.bienes.filter((b) => b.labId === labId) : inv.bienes
+  const todos = labId ? inv.bienes.filter((b) => b.labId === labId) : inv.bienes
+  const bienes = enBajas ? inv.bajas : todos.filter((b) => b.tipo === tipo)
   return (
     <>
       <Barra titulo="Bienes" detalle={inv.campania.nombre} />
       <nav className="pestanas" aria-label="Laboratorios">
-        <a href="#/bienes" aria-current={!labId ? 'page' : undefined}>Todos <span>{inv.bienes.length}</span></a>
-        {inv.labs.map((l) => (
-          <a key={l.id} href={`#/bienes/${l.id}`} aria-current={labId === l.id ? 'page' : undefined} title={l.nombre}>
-            {l.numero} <span>{inv.bienes.filter((b) => b.labId === l.id).length}</span></a>
+        <a href={`#/bienes${sufijo}`} aria-current={!labId ? 'page' : undefined}>Todos <span>{delTipo.length}</span></a>
+        {inv.labs.filter((l) => l.id === labId || inv.bienes.some((b) => b.labId === l.id)).map((l) => (
+          <a key={l.id} href={`#/bienes/${l.id}${sufijo}`} aria-current={labId === l.id ? 'page' : undefined} title={l.nombre}>
+            {l.numero} <span>{delTipo.filter((b) => b.labId === l.id).length}</span></a>
         ))}
         {(inv.bajas.length > 0 || enBajas) && <a href="#/bienes/bajas" aria-current={enBajas ? 'page' : undefined}>Bajas por verificar <span>{inv.bajas.length}</span></a>}
       </nav>
@@ -186,13 +190,14 @@ export default function Bienes({ labId = '' }: { labId?: string }) {
           {!enBajas && <div className="acciones">
             <button className="principal" onClick={() => ir(labId ? `escanear/${labId}` : 'escanear')}><Icono n="escanear" /> Escanear</button>
             <button className="secundario" onClick={() => ir(labId ? `nuevo/${labId}` : 'importar')}><Icono n={labId ? 'mas' : 'subir'} /> {labId ? 'Agregar bien' : 'Cargar lista'}</button>
-            <button className="secundario" disabled={ocupado || !bienes.length} onClick={() => correr(() => exportarExcel(labId || undefined))}><Icono n="bajar" /> {ocupado ? 'Preparando…' : 'Excel'}</button>
+            <button className="secundario" disabled={ocupado || !todos.length} onClick={() => correr(() => exportarExcel(labId || undefined))}><Icono n="bajar" /> {ocupado ? 'Preparando…' : 'Excel'}</button>
           </div>}
         </div>
         {error && <p className="aviso mal" role="alert">{error}</p>}
         {enBajas && <p className="nota">No figuran en la última lista de Patrimonio, pero se encontraron en el recorrido. No cuentan en el total hasta confirmar qué pasó con ellos.</p>}
-        {bienes.length ? <ListaBienes key={labId} inv={inv} bienes={bienes} conLab={!labId || enBajas} />
-          : <div className="vacio">{enBajas ? <h2>No hay bajas por verificar</h2> : <><h2>Aún no hay bienes</h2><p>Carga la lista de Patrimonio o empieza a escanear.</p></>}</div>}
+        {!enBajas && todos.length > 0 && <PestanasTipo tipo={tipo} bienes={todos} ruta={labId ? `bienes/${labId}` : 'bienes'} />}
+        {bienes.length ? <ListaBienes key={labId + tipo} inv={inv} bienes={bienes} conLab={!labId || enBajas} />
+          : <div className="vacio">{enBajas ? <h2>No hay bajas por verificar</h2> : todos.length ? <h2>{tipo === 'equipo' ? 'Sin equipos aquí' : 'Sin mobiliario aquí'}</h2> : <><h2>Aún no hay bienes</h2><p>Carga la lista de Patrimonio o empieza a escanear.</p></>}</div>}
       </main>
     </>
   )

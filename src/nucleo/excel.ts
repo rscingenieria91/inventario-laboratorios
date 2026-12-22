@@ -3,6 +3,7 @@ import type { Bien, Campania, Lab, Verificacion } from '../db'
 import { GRUPOS, grupoEstado } from './estado'
 import { leerFilas, type Lectura } from './importar'
 import { ETIQUETA, situacion, type Situacion } from './situacion'
+import { tipoDe } from './tipo'
 
 const cargar = async () => (await import('exceljs')).default
 
@@ -45,7 +46,7 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
     const f = resumen.getRow(n)
     f.eachCell((c) => { c.fill = cabecera; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
   }
-  resumen.addRow(['LAB', 'NOMBRE', 'AMBIENTE', 'TOTAL', 'PRESENTES', 'NUEVOS', 'EN OTRO AMBIENTE', 'NO ENCONTRADOS', 'BAJA POR VERIFICAR', ...GRUPOS.map((g) => g.nombre.toUpperCase())])
+  resumen.addRow(['LAB', 'NOMBRE', 'AMBIENTE', 'EQUIPOS', 'PRESENTES', 'NUEVOS', 'EN OTRO AMBIENTE', 'NO ENCONTRADOS', 'BAJA POR VERIFICAR', ...GRUPOS.map((g) => g.nombre.toUpperCase()), 'MOBILIARIO', 'MOBILIARIO VERIFICADO'])
   pintar(4)
   resumen.columns.forEach((c, i) => (c.width = [10, 42, 14, 10, 12, 10, 20, 18, 20][i] ?? 16))
 
@@ -55,19 +56,22 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
     const h = libro.addWorksheet(nombre, { views: [{ state: 'frozen', ySplit: 1 }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToHeight: 0 } })
     h.columns = [
       ['NRO', 6], ['CODIGO', 17], ['DESCRIPCION', 48], ['SITUACION', 18], ['ESTADO', 14], ['MARCA', 14], ['MODELO', 14], ['SERIE', 14],
-      ['USO O ACTIVIDAD', 28], ['OBSERVACIONES', 34], ['ENCONTRADO EN', 16], ['VERIFICADO', 18], ['METODO', 11], ['FOTO', 16],
+      ['USO O ACTIVIDAD', 28], ['OBSERVACIONES', 34], ['ENCONTRADO EN', 16], ['VERIFICADO', 18], ['METODO', 11], ['FOTO', 16], ['GRUPO', 14],
     ].map(([header, width]) => ({ header: header as string, width: width as number }))
     h.getRow(1).eachCell((c) => { c.fill = cabecera; c.font = { bold: true, color: { argb: 'FFFFFFFF' } } })
-    h.autoFilter = 'A1:N1'
-    const suyos = d.bienes.filter((b) => b.labId === l.id).sort((a, b) => +(a.origen === 'excluido') - +(b.origen === 'excluido') || a.creado - b.creado)
+    h.autoFilter = 'A1:O1'
+    const suyos = d.bienes.filter((b) => b.labId === l.id).sort((a, b) => +(a.origen === 'excluido') - +(b.origen === 'excluido') || +(tipoDe(a) === 'mobiliario') - +(tipoDe(b) === 'mobiliario') || a.creado - b.creado)
+    // El resumen cuenta solo los equipos; el mobiliario va en sus propias columnas.
+    const muebles = suyos.filter((b) => b.origen !== 'excluido' && tipoDe(b) === 'mobiliario')
+    const equipos = suyos.filter((b) => b.origen !== 'excluido' && tipoDe(b) === 'equipo')
     suyos.forEach((b, i) => {
       const v = porBien.get(b.id)
       const s = situacion(b, v, d.campania.id)
-      cuenta[s]++
+      if (s === 'baja' || tipoDe(b) === 'equipo') cuenta[s]++
       const donde = v && lab.get(v.labId)
       const f = h.addRow([
         i + 1, b.codigo || 'SIN CÓDIGO', b.descripcion, s === 'pendiente' ? 'NO ENCONTRADO' : ETIQUETA[s].toUpperCase(), b.estado, b.marca,
-        b.modelo, b.serie, b.uso, b.observaciones, donde ? donde.numero : '', v ? fechaHora(v.fecha) : '', v ? (v.metodo === 'general' ? 'ESCANEO' : v.metodo.toUpperCase()) : '', '',
+        b.modelo, b.serie, b.uso, b.observaciones, donde ? donde.numero : '', v ? fechaHora(v.fecha) : '', v ? (v.metodo === 'general' ? 'ESCANEO' : v.metodo.toUpperCase()) : '', '', tipoDe(b).toUpperCase(),
       ])
       f.alignment = { vertical: 'top', wrapText: true }
       f.getCell(4).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLOR[s] } }
@@ -81,8 +85,8 @@ export async function crearReporte(d: DatosReporte, todosLosLabs: Lab[] = d.labs
         })
       }
     })
-    resumen.addRow([l.numero, l.nombre, l.ambiente, suyos.length - cuenta.baja, cuenta.presente, cuenta.nuevo, cuenta.otro, cuenta.pendiente, cuenta.baja,
-      ...GRUPOS.map((g) => suyos.filter((b) => b.origen !== 'excluido' && grupoEstado(b.estado) === g.id).length)])
+    resumen.addRow([l.numero, l.nombre, l.ambiente, equipos.length, cuenta.presente, cuenta.nuevo, cuenta.otro, cuenta.pendiente, cuenta.baja,
+      ...GRUPOS.map((g) => equipos.filter((b) => grupoEstado(b.estado) === g.id).length), muebles.length, muebles.filter((b) => porBien.has(b.id)).length])
   }
   return libro
 }

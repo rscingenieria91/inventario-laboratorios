@@ -5,6 +5,7 @@ import { crearReporte, leerExcel } from './excel'
 import { leerFilas } from './importar'
 import { planificar } from './actualizar'
 import { grupoEstado } from './estado'
+import { tipoDe, tipoPorNombre } from './tipo'
 import { situacion } from './situacion'
 
 describe('códigos', () => {
@@ -146,17 +147,22 @@ describe('situación y reporte', () => {
     expect(['Bueno', 'REGULAR (ANTIGÚEDAD MAYOR A 10 AÑOS)', 'INOPERATIVO', 'MALO', 'OBSOLETO/BAJA', ''].map(grupoEstado))
       .toEqual(['bueno', 'regular', 'malo', 'malo', 'obsoleto', 'sin'])
   })
+  it('separa el mobiliario de los equipos por la descripción, salvo que se elija a mano', () => {
+    for (const t of ['SILLA FIJA DE METAL', 'Sillón giratorio', 'MESA DE TRABAJO PERSONALIZADA', 'TABURETE GIRATORIO', 'PIZARRA ACRILICA 2.44X1.22', 'ESTANTE ABIERTO', 'BANCA DE MADERA']) expect([t, tipoPorNombre(t)]).toEqual([t, 'mobiliario'])
+    for (const t of ['MÓDULO DE ENSAYO', 'BANCO DE PRUEBAS HIDRAULICO', 'TALADRO DE BANCO', 'ROBOT DE SOBREMESA', 'MONITOR INTERACTIVO', 'PIZARRA INTERACTIVA', 'ESMERIL DE BANCO']) expect([t, tipoPorNombre(t)]).toEqual([t, 'equipo'])
+    expect([tipoDe({ descripcion: 'MESA VIBRATORIA', tipo: 'equipo' }), tipoDe({ descripcion: 'MESA', tipo: '' })]).toEqual(['equipo', 'mobiliario'])
+  })
   it('exporta un Excel que se puede volver a cargar, ignorando inventarios anteriores', async () => {
     const libro = await crearReporte({
       campania: { id: 'c', nombre: 'Inventario 2026', creada: 1, mod: 0, sinc: 0 }, labs,
-      bienes: [bien('1'), bien('2'), bien('3', { origen: 'manual' }), bien('4'), bien('5', { origen: 'excluido' })],
-      verificaciones: [verif('5'), verif('1'), verif('2', 'b'), verif('3'), verif('4', 'a', 'vieja')], fotos: new Map(),
+      bienes: [bien('1'), bien('2'), bien('3', { origen: 'manual' }), bien('4'), bien('5', { origen: 'excluido' }), bien('6', { descripcion: 'SILLA FIJA' }), bien('7', { descripcion: 'MESA', creado: 0 })],
+      verificaciones: [verif('6'), verif('5'), verif('1'), verif('2', 'b'), verif('3'), verif('4', 'a', 'vieja')], fotos: new Map(),
     })
     const datos = (await libro.xlsx.writeBuffer()) as unknown as ArrayBuffer
-    expect((libro.getWorksheet('Resumen')!.getRow(5).values as unknown[]).slice(4)).toEqual([4, 1, 1, 1, 1, 1, 4, 0, 0, 0, 0])
-    const situaciones = [2, 3, 4, 5, 6].map((n) => libro.getWorksheet('101 Control')!.getRow(n).getCell(4).value)
-    expect(situaciones).toEqual(['PRESENTE', 'EN OTRO AMBIENTE', 'NUEVO', 'NO ENCONTRADO', 'BAJA PENDIENTE DE VERIFICAR'])
+    expect((libro.getWorksheet('Resumen')!.getRow(5).values as unknown[]).slice(4)).toEqual([4, 1, 1, 1, 1, 1, 4, 0, 0, 0, 0, 2, 1])
+    const situaciones = [2, 3, 4, 5, 6, 7, 8].map((n) => libro.getWorksheet('101 Control')!.getRow(n).getCell(4).value)
+    expect(situaciones).toEqual(['PRESENTE', 'EN OTRO AMBIENTE', 'NUEVO', 'NO ENCONTRADO', 'NO ENCONTRADO', 'PRESENTE', 'BAJA PENDIENTE DE VERIFICAR'])
     const [hoja] = await leerExcel(datos)
-    expect(hoja.lectura.bienes.map((b) => b.codigo)).toEqual(['672275190001', '672275190002', '672275190003', '672275190004', '672275190005'])
+    expect(hoja.lectura.bienes.map((b) => b.codigo)).toEqual(['672275190001', '672275190002', '672275190003', '672275190004', '672275190007', '672275190006', '672275190005'])
   })
 })

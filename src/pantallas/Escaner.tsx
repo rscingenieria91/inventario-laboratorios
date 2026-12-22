@@ -4,6 +4,7 @@ import { useInventario } from '../datos'
 import { buscarLectura, cambiarEstado, campaniaActual, db, marcarPresente, quitarPresente, type Bien, type Lab } from '../db'
 import { avisar, errorDeCamara, leerImagen } from '../lector'
 import { GRUPOS, grupoEstado } from '../nucleo/estado'
+import { tipoDe } from '../nucleo/tipo'
 import { ir, volver } from '../ruta'
 import { listaDeLaHoja, useSincronizacion } from '../sinc'
 import { Etiqueta, Icono } from './comunes'
@@ -161,7 +162,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
     if (t) await procesar(t, 'escaneo')
     else setAviso('No se distingue un QR en la foto. Acércate más o escríbelo.')
   }
-  const suyos = general ? inv.bienes : inv.bienes.filter((b) => b.labId === labId)
+  const suyos = general ? inv.equipos : inv.equipos.filter((b) => b.labId === labId)
   const hechos = suyos.filter((b) => b.situacion !== 'pendiente').length
   const labDe = (id: string) => inv.labs.find((l) => l.id === id)
   const v = res && 'bien' in res ? inv.verif.get(res.bien.id) : undefined
@@ -197,7 +198,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
         <button className="icono-btn" aria-label="Cerrar escáner" onClick={() => volver(general ? '' : `lab/${labId}`)}><Icono n="cerrar" /></button>
         <div className="barra-texto">
           <b>{general ? 'Escaneo general' : `${lab!.numero} ${lab!.nombre}`}</b>
-          <p>{hechos} de {suyos.length} verificados</p>
+          <p>{hechos} de {suyos.length} equipos verificados</p>
         </div>
         {zoom && <button className="icono-btn" aria-label="Zoom 2×" aria-pressed={zoom === 2} onClick={alternarZoom}>{zoom}×</button>}
         {luz !== null && <button className="icono-btn" aria-label="Linterna" aria-pressed={luz} onClick={alternarLuz}><Icono n="luz" /></button>}
@@ -225,6 +226,7 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
             {general && ubicacion(res.bien)}
             <p>{res.bien.descripcion}</p>
             <Etiqueta codigo={res.bien.codigo} />
+            {tipoDe(res.bien) === 'mobiliario' && <p className="nota">Mobiliario: queda registrado, pero no cuenta en el porcentaje.</p>}
             {estadoEquipo(res.bien)}
             {res.tipo === 'ya' && v && <p className="nota">{new Date(v.fecha).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' })}, en el {labDe(v.labId)?.numero}</p>}
             <div className="fila">

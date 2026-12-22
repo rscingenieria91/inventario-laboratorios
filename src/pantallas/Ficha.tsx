@@ -6,6 +6,7 @@ import { reducir } from '../imagen'
 import { claveCodigo } from '../nucleo/codigos'
 import { GRUPOS } from '../nucleo/estado'
 import type { FilaBien } from '../nucleo/importar'
+import { TIPOS, tipoPorNombre, type Tipo } from '../nucleo/tipo'
 import { volver } from '../ruta'
 import { Barra, Icono, Marca, useTarea } from './comunes'
 
@@ -39,6 +40,12 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
     const { descripcion = '', estado = 'BUENO', marca = '', modelo = '', serie = '', uso = '', observaciones = '' } = bien ?? inv.fuera.find((b) => codigo && b.clave === claveCodigo(codigo)) ?? {}
     return { codigo: bien?.codigo ?? codigo, descripcion, estado, marca, modelo, serie, uso, observaciones, labId: bien?.labId ?? labId }
   })
+  // Sin elegir nada, el grupo sale de la descripción.
+  const [tipo, setTipo] = useState<Tipo | ''>(() => {
+    const b = bien ?? inv.fuera.find((x) => codigo && x.clave === claveCodigo(codigo))
+    return b && b.tipo !== tipoPorNombre(b.descripcion) ? b.tipo : ''
+  })
+  const grupo = tipo || tipoPorNombre(d.descripcion)
   // Las fotos se escriben en la base recién al guardar.
   const guardadas = useLiveQuery(() => db.fotos.where('bienId').equals(bienId ?? '').toArray(), [bienId]) ?? []
   const [nuevas, setNuevas] = useState<{ id: string; imagen?: Blob }[]>([])
@@ -66,7 +73,7 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
     const recuperado = !bienId && otro?.origen === 'excluido' ? otro.id : undefined
     if (otro && otro.origen !== 'excluido' && otro.id !== bienId) throw new Error(`Ese código ya lo tiene «${otro.descripcion}».`)
     await db.transaction('rw', [db.bienes, db.fotos, db.verificaciones, db.campanias, db.eliminados], async () => {
-      const b = await guardarBien({ ...d, descripcion: d.descripcion.trim(), id: bienId ?? recuperado }, incluir)
+      const b = await guardarBien({ ...d, tipo: tipo === tipoPorNombre(d.descripcion) ? '' : tipo, descripcion: d.descripcion.trim(), id: bienId ?? recuperado }, incluir)
       await borrar('fotos', quitadas)
       await db.fotos.bulkAdd(nuevas.map((f) => local<Foto>({ ...f, bienId: b.id, fecha: Date.now() })))
       if (!bienId) await marcarPresente(b, d.labId, metodo)
@@ -111,6 +118,9 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
             </div>
           </fieldset>
 
+          <label>Grupo<select value={grupo} onChange={(e) => setTipo(e.target.value as Tipo)}>
+            {TIPOS.map((t) => <option key={t.id} value={t.id}>{t.nombre}</option>)}</select>
+            {grupo === 'mobiliario' && <small className="nota">No cuenta en el porcentaje de avance.</small>}</label>
           <div className="dos">
             <label>Estado<select value={d.estado} onChange={(e) => setD({ ...d, estado: e.target.value })}>
               {!GRUPOS.some((g) => g.valor === d.estado) && <option value={d.estado}>{d.estado}</option>}

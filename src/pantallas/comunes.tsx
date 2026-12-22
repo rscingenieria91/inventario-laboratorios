@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { grupoEstado, nombreGrupo } from '../nucleo/estado'
+import { TIPOS, type Tipo } from '../nucleo/tipo'
 import { ETIQUETA, type Situacion } from '../nucleo/situacion'
 import { ir, volver } from '../ruta'
 import { useSincronizacion } from '../sinc'
@@ -50,6 +51,17 @@ export function EstadoSinc() {
 export const Etiqueta = ({ codigo }: { codigo: string }) =>
   codigo ? <span className="codigo">{codigo}</span> : <span className="codigo sin">Sin código</span>
 export const Marca = ({ s }: { s: Situacion }) => <span className={`marca ${s}`}>{ETIQUETA[s]}</span>
+/** Cambia entre equipos y mobiliario sin sumar pasos al botón «atrás». */
+export function PestanasTipo({ tipo, bienes, ruta }: { tipo: Tipo; bienes: { tipo: Tipo }[]; ruta: string }) {
+  return (
+    <div className="tipos-bien" role="group" aria-label="Grupo">
+      {TIPOS.map((t) => (
+        <button key={t.id} aria-pressed={tipo === t.id} onClick={() => location.replace(`#/${ruta}${t.id === 'mobiliario' ? '?tipo=mobiliario' : ''}`)}>
+          {t.nombre} <b>{bienes.filter((b) => b.tipo === t.id).length}</b></button>
+      ))}
+    </div>
+  )
+}
 /** Estado físico del equipo, con el texto original si dice algo más. */
 export const Estado = ({ texto }: { texto: string }) => {
   const g = grupoEstado(texto)

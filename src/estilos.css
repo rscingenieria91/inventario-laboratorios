@@ -299,3 +299,12 @@ span.equipo.sin::before, .filtros .equipo.sin::before { background: none; border
 .hoja .elegir-estado { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; gap: 6px; }
 .hoja .elegir-estado button { min-height: 42px; }
 .visor .elegir-estado [aria-pressed=true] { color: var(--papel); }
+
+/* Equipos y mobiliario */
+.tipos-bien { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--suave); }
+.tipos-bien button { flex: 1; min-height: 42px; padding: 4px 10px; border: 0; border-radius: 9px; background: none; color: var(--tenue); font-size: .92rem; font-weight: 600; }
+.tipos-bien [aria-pressed=true] { background: var(--papel); color: var(--tinta); box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
+.mobiliario { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
+.mobiliario > span:first-child { flex: 1; }
+.mobiliario small { color: var(--tenue); }
+@media (min-width: 900px) { .tipos-bien { max-width: 460px; } }

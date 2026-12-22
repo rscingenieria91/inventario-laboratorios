@@ -1,20 +1,25 @@
 import { exportarExcel } from '../archivos'
 import { useInventario } from '../datos'
-import { ir } from '../ruta'
+import { ir, useRuta } from '../ruta'
 import { ListaBienes } from './Bienes'
-import { Avance, Barra, Estado, Etiqueta, Marca, Icono, useTarea } from './comunes'
+import { Avance, Barra, Estado, Etiqueta, Marca, Icono, PestanasTipo, useTarea } from './comunes'
 
 export default function Laboratorio({ labId }: { labId: string }) {
   const inv = useInventario()
   const { ocupado, error, correr } = useTarea()
+  const tipo = useRuta().consulta.get('tipo') === 'mobiliario' ? 'mobiliario' : 'equipo'
   const lab = inv?.labs.find((l) => l.id === labId)
   if (!inv || !lab) return null
 
   const suyos = inv.bienes.filter((b) => b.labId === labId)
   const ajenos = inv.bienes.filter((b) => b.labId !== labId && inv.verif.get(b.id)?.labId === labId)
   const bajas = inv.bajas.filter((b) => (inv.verif.get(b.id)?.labId ?? b.labId) === labId)
-  const hechos = suyos.filter((b) => b.situacion !== 'pendiente').length
-  const pct = suyos.length ? Math.round((hechos / suyos.length) * 100) : 0
+  const equipos = suyos.filter((b) => b.tipo === 'equipo')
+  const muebles = suyos.filter((b) => b.tipo === 'mobiliario')
+  const visibles = tipo === 'equipo' ? equipos : muebles
+  const hechosDe = (bs: typeof suyos) => bs.filter((b) => b.situacion !== 'pendiente').length
+  const hechos = hechosDe(equipos)
+  const pct = equipos.length ? Math.round((hechos / equipos.length) * 100) : 0
 
   return (
     <>
@@ -22,8 +27,9 @@ export default function Laboratorio({ labId }: { labId: string }) {
       <main className="con-pie ancho-total">
         <section className="tarjeta resumen-lab">
           <div>
-            <p className="cifra"><b>{hechos}</b> <span>de {suyos.length} verificados</span></p>
-            <Avance hechos={hechos} total={suyos.length} />
+            <p className="cifra"><b>{hechos}</b> <span>de {equipos.length} equipos verificados</span></p>
+            <Avance hechos={hechos} total={equipos.length} />
+            {muebles.length > 0 && <p className="nota">Mobiliario: {hechosDe(muebles)} de {muebles.length} (no cuenta en el porcentaje)</p>}
           </div>
           <span className="porcentaje">{pct}%</span>
         </section>
@@ -38,7 +44,10 @@ export default function Laboratorio({ labId }: { labId: string }) {
             <h2>Este laboratorio aún no tiene bienes</h2>
             <p>Carga la lista de Patrimonio en Excel, o empieza a escanear y registra cada bien sobre la marcha.</p>
           </div>
-        ) : <ListaBienes inv={inv} bienes={suyos} conLab={false} />}
+        ) : <>
+          <PestanasTipo tipo={tipo} bienes={suyos} ruta={`lab/${labId}`} />
+          {visibles.length ? <ListaBienes key={tipo} inv={inv} bienes={visibles} conLab={false} /> : <p className="nota centro">{tipo === 'equipo' ? 'Sin equipos en este ambiente.' : 'Sin mobiliario en este ambiente.'}</p>}
+        </>}
         {bajas.length > 0 && (
           <>
             <h2 className="seccion">Baja pendiente de verificar</h2>

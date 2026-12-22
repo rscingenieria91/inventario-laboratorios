@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from 'dexie'
 import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './nucleo/codigos'
 import { planificar, type FilaDestino, type Plan, type TipoLista } from './nucleo/actualizar'
 import type { FilaBien } from './nucleo/importar'
+import type { Tipo } from './nucleo/tipo'
 
 /** `mod`: momento del último cambio (gana el más reciente). `sinc`: 0 = falta enviarlo a la hoja. */
 export interface Sinc { mod: number; sinc: 0 | 1 }
@@ -17,6 +18,8 @@ export interface Bien extends FilaBien, Sinc {
   origen: 'lista' | 'manual' | 'excluido'
   campaniaId: string
   creado: number
+  /** Solo si se eligió a mano; vacío = según la descripción (ver tipoDe). */
+  tipo?: Tipo | ''
 }
 export interface Campania extends Sinc { id: string; nombre: string; creada: number }
 export interface Verificacion extends Sinc {
@@ -131,7 +134,7 @@ export async function quitarPresente(bienId: string) {
 const idPara = (clave: string, usados: (id: string) => boolean) => (clave && !usados(`b-${clave}`) ? `b-${clave}` : nuevoId())
 
 /** `incluir`: un bien excluido vuelve a contar en el inventario, como registrado a mano. */
-export async function guardarBien(datos: FilaBien & { id?: string; labId: string }, incluir = false): Promise<Bien> {
+export async function guardarBien(datos: FilaBien & { id?: string; labId: string; tipo?: Tipo | '' }, incluir = false): Promise<Bien> {
   const codigo = limpiarCodigo(datos.codigo)
   const clave = claveCodigo(codigo)
   const previo = datos.id ? await db.bienes.get(datos.id) : undefined

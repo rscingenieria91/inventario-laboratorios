@@ -23,7 +23,8 @@ async function entregar(blob: Blob, nombre: string) {
 const hoy = () => new Date().toLocaleDateString('sv')
 
 export async function exportarExcel(labId?: string) {
-  const labs = (await db.labs.orderBy('numero').toArray()).filter((l) => !labId || l.id === labId)
+  const usados = new Set((await db.bienes.toArray()).filter((b) => b.origen !== 'excluido').map((b) => b.labId))
+  const labs = (await db.labs.orderBy('numero').toArray()).filter((l) => (labId ? l.id === labId : usados.has(l.id)))
   const ids = new Set(labs.map((l) => l.id))
   const campania = await campaniaActual()
   const verificaciones = await db.verificaciones.toArray()
