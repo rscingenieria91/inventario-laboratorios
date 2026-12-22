@@ -17,6 +17,8 @@ export default function Inicio() {
           <p><b>{hechos}</b> de {inv.bienes.length} bienes verificados</p>
           <Avance hechos={hechos} total={inv.bienes.length} />
         </section>
+        <button className="principal ancho escanear-todo" onClick={() => ir('escanear')}><Icono n="escanear" /> Escanear</button>
+        <button className="ancho" onClick={() => ir('importar')}>Cargar lista general de Patrimonio</button>
         <ul className="lista">
           {inv.labs.map((l) => {
             const suyos = inv.bienes.filter((b) => b.labId === l.id)

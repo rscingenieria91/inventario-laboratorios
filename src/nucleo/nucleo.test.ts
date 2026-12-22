@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Bien, Lab, Verificacion } from '../db'
-import { claveCodigo, limpiarCodigo } from './codigos'
+import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './codigos'
 import { crearReporte, leerExcel } from './excel'
 import { leerFilas } from './importar'
 import { situacion } from './situacion'
@@ -21,7 +21,40 @@ describe('códigos', () => {
   })
 })
 
+describe('etiquetas con QR', () => {
+  it('un código de barras trae solo el código', () => {
+    expect(interpretarLectura('210000000085')).toEqual({ candidatos: ['210000000085'], ambiente: '' })
+  })
+  it('saca el código y el ambiente de un QR con varios datos', () => {
+    const r = interpretarLectura('INV-2026\n210000000085\nBOMBA DE ACCIONAMIENTO MAGNETICO\n001LA3507')
+    expect(r.ambiente).toBe('001LA3507')
+    expect(r.candidatos[0]).toBe('210000000085')
+    expect(interpretarLectura('https://inventario.uandina.edu.pe/bien?cod=210000000085&amb=001LA3507')).toMatchObject({ candidatos: ['210000000085'], ambiente: '001LA3507' })
+    expect(interpretarLectura('CODIGO: 210000000085 | AMBIENTE: 001LA3507').candidatos[0]).toBe('210000000085')
+  })
+  it('reconoce la etiqueta de un ambiente sola', () => {
+    expect(interpretarLectura('001LA3507')).toEqual({ candidatos: [], ambiente: '001LA3507' })
+  })
+  it('ubica el laboratorio por ambiente o por número', () => {
+    const ls = [{ numero: '101', ambiente: '001LA3101' }, { numero: '504', ambiente: '001LA3507' }]
+    expect(labDeUbicacion('001LA3507', ls)?.numero).toBe('504')
+    expect(labDeUbicacion('TALLER DE ELECTRICIDAD ING-504', ls)?.numero).toBe('504')
+    expect(labDeUbicacion('001LA9999', ls)).toBeUndefined()
+    expect(labDeUbicacion('PISO 2', ls)).toBeUndefined()
+  })
+})
+
 describe('lectura de listas', () => {
+  it('lee la columna de ambiente de una lista general sin confundirla con el código', () => {
+    const r = leerFilas([
+      ['COD. AMBIENTE', 'NOMBRE AMBIENTE', 'CODIGO PATRIMONIAL', 'DESCRIPCION'],
+      ['001LA3507', 'TALLER ING-504', '210000000085', 'BOMBA'],
+      ['001LA9999', 'OTRO', '210000000086', 'MESA'],
+    ])!
+    expect(r.bienes.map((b) => b.codigo)).toEqual(['210000000085', '210000000086'])
+    expect(r.bienes[0].descripcion).toBe('BOMBA')
+    expect(r.ubicaciones).toEqual(['001LA3507', '001LA9999'])
+  })
   it('lee la lista, conserva bienes sin código y omite leyendas, totales y repetidos', () => {
     const r = leerFilas([
       ['TALLER 108'],

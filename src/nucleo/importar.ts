@@ -12,6 +12,8 @@ export interface FilaBien {
 }
 export interface Lectura {
   bienes: FilaBien[]
+  /** Ambiente o ubicación de cada bien, si la lista lo trae (listas generales de Patrimonio). */
+  ubicaciones: string[]
   omitidas: { fila: number; motivo: string }[]
 }
 
@@ -29,9 +31,11 @@ export const texto = (v: unknown): string => {
   return String(v).replace(/[ \t]+/g, ' ').trim()
 }
 
-const COLUMNAS: [keyof FilaBien, RegExp][] = [
-  ['codigo', /^cod/],
-  ['descripcion', /^(descripcion|denominacion|nombre|bien|activo)/],
+type Campo = keyof FilaBien | 'ubicacion'
+const COLUMNAS: [Campo, RegExp][] = [
+  ['codigo', /^cod(?!.*(amb|ubic|local|lab))/],
+  ['descripcion', /^(descripcion|denominacion|nombre(?!.*(amb|lab|local|ubic))|bien|activo)/],
+  ['ubicacion', /^(ambiente|ubicacion|local|cod.*(amb|ubic|local))/],
   ['estado', /^estado/],
   ['marca', /^marca/],
   ['modelo', /^modelo/],
@@ -40,7 +44,7 @@ const COLUMNAS: [keyof FilaBien, RegExp][] = [
   ['observaciones', /^obs/],
 ]
 
-type Mapa = Partial<Record<keyof FilaBien, number>>
+type Mapa = Partial<Record<Campo, number>>
 
 export function buscarEncabezado(filas: unknown[][]): { indice: number; mapa: Mapa } | null {
   for (let i = 0; i < Math.min(filas.length, 25); i++) {
@@ -60,11 +64,12 @@ export function leerFilas(filas: unknown[][]): Lectura | null {
   const enc = buscarEncabezado(filas)
   if (!enc) return null
   const bienes: FilaBien[] = []
+  const ubicaciones: string[] = []
   const omitidas: Lectura['omitidas'] = []
   const vistos = new Set<string>()
   for (let i = enc.indice + 1; i < filas.length; i++) {
     const f = filas[i] ?? []
-    const de = (k: keyof FilaBien) => {
+    const de = (k: Campo) => {
       const c = enc.mapa[k]
       return c === undefined ? '' : texto(f[c])
     }
@@ -85,6 +90,7 @@ export function leerFilas(filas: unknown[][]): Lectura | null {
       continue
     }
     if (clave) vistos.add(clave)
+    ubicaciones.push(de('ubicacion'))
     bienes.push({
       codigo,
       descripcion,
@@ -96,5 +102,5 @@ export function leerFilas(filas: unknown[][]): Lectura | null {
       observaciones: de('observaciones'),
     })
   }
-  return { bienes, omitidas }
+  return { bienes, ubicaciones, omitidas }
 }

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { claveCodigo, limpiarCodigo } from './nucleo/codigos'
+import { claveCodigo, interpretarLectura, labDeUbicacion, limpiarCodigo } from './nucleo/codigos'
 import type { FilaBien } from './nucleo/importar'
 
 /** `mod`: momento del último cambio (gana el más reciente). `sinc`: 0 = falta enviarlo a la hoja. */
@@ -97,6 +97,17 @@ export async function buscarPorCodigo(codigo: string, labId?: string): Promise<B
   return hallados.find((b) => b.labId === labId) ?? hallados[0]
 }
 
+/** Busca el bien de una lectura (código de barras o QR) y el laboratorio que indica la etiqueta, si lo indica. */
+export async function buscarLectura(texto: string, labId?: string) {
+  const { candidatos, ambiente } = interpretarLectura(texto)
+  const labEtiqueta = ambiente ? labDeUbicacion(ambiente, await db.labs.toArray()) : undefined
+  for (const c of candidatos) {
+    const bien = await buscarPorCodigo(c, labId)
+    if (bien) return { bien, codigo: bien.codigo, ambiente, labEtiqueta }
+  }
+  return { bien: undefined, codigo: candidatos[0] ?? '', ambiente, labEtiqueta }
+}
+
 export async function marcarPresente(bien: Bien, labId: string, metodo: Verificacion['metodo']) {
   const c = await campaniaActual()
   await db.verificaciones.put(local<Verificacion>({ id: `${c.id}|${bien.id}`, campaniaId: c.id, bienId: bien.id, labId, metodo, fecha: Date.now() }))
@@ -162,6 +173,67 @@ export async function importarBienes(labId: string, filas: FilaBien[]): Promise<
         }
       }
     })
+    await db.bienes.bulkPut(guardar)
+    return r
+  })
+}
+
+export interface ResultadoActualizacion {
+  nuevos: number
+  actualizados: number
+  /** Bienes que la lista pone en otro laboratorio que el registrado. */
+  movidos: { codigo: string; descripcion: string; de: string; a: string }[]
+  /** Bienes de la lista anterior de esos laboratorios que ya no figuran en la nueva (no se borran). */
+  ausentes: { codigo: string; descripcion: string; labId: string }[]
+}
+
+const CAMPOS: (keyof FilaBien)[] = ['codigo', 'descripcion', 'estado', 'marca', 'modelo', 'serie', 'uso', 'observaciones']
+
+/**
+ * Aplica una lista actualizada de Patrimonio: la lista manda sobre los datos y el laboratorio asignado.
+ * No borra nada ni toca lo ya verificado; los campos vacíos de la lista no borran lo que se había anotado.
+ */
+export async function actualizarConLista(filas: { bien: FilaBien; labId: string }[]): Promise<ResultadoActualizacion> {
+  const campaniaId = (await campaniaActual()).id
+  return db.transaction('rw', db.bienes, async () => {
+    const todos = await db.bienes.toArray()
+    const ids = new Set(todos.map((b) => b.id))
+    const porClave = new Map(todos.filter((b) => b.clave).map((b) => [b.clave, b]))
+    const sinCodigo = todos.filter((b) => !b.clave)
+    const vistos = new Set<string>()
+    const r: ResultadoActualizacion = { nuevos: 0, actualizados: 0, movidos: [], ausentes: [] }
+    const guardar: Bien[] = []
+    filas.forEach(({ bien: f, labId }, i) => {
+      const clave = claveCodigo(f.codigo)
+      let previo = clave ? porClave.get(clave) : undefined
+      if (!clave) {
+        const j = sinCodigo.findIndex((b) => b.labId === labId && b.descripcion === f.descripcion)
+        if (j >= 0) previo = sinCodigo.splice(j, 1)[0]
+      }
+      if (!previo) {
+        const id = idPara(clave, (x) => ids.has(x))
+        ids.add(id)
+        vistos.add(id)
+        guardar.push(local<Bien>({ ...f, id, clave, labId, origen: 'lista', campaniaId, creado: Date.now() + i }))
+        r.nuevos++
+        return
+      }
+      vistos.add(previo.id)
+      const cambios: Partial<Bien> = Object.fromEntries(CAMPOS.filter((k) => f[k] && f[k] !== previo[k]).map((k) => [k, f[k]]))
+      if (previo.labId !== labId) {
+        r.movidos.push({ codigo: previo.codigo, descripcion: previo.descripcion, de: previo.labId, a: labId })
+        cambios.labId = labId
+      }
+      if (previo.origen !== 'lista') cambios.origen = 'lista'
+      if (Object.keys(cambios).length) {
+        guardar.push({ ...previo, ...cambios, clave: claveCodigo(cambios.codigo ?? previo.codigo), ...cambiado() })
+        r.actualizados++
+      }
+    })
+    const cubiertos = new Set(filas.map((f) => f.labId))
+    r.ausentes = todos
+      .filter((b) => b.origen === 'lista' && cubiertos.has(b.labId) && !vistos.has(b.id))
+      .map((b) => ({ codigo: b.codigo, descripcion: b.descripcion, labId: b.labId }))
     await db.bienes.bulkPut(guardar)
     return r
   })

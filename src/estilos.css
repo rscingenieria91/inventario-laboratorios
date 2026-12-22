@@ -99,9 +99,15 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 .visor video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .visor > header { position: relative; display: flex; align-items: center; padding: calc(env(safe-area-inset-top) + 6px) 8px 6px; background: #000a; }
 .visor [aria-pressed=true] { color: #ffd34d; }
-.mira { position: absolute; left: 50%; top: 50%; width: min(88%, 520px); height: 24%; transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax #0006; pointer-events: none; }
+.mira { position: absolute; left: 50%; top: 50%; width: min(88%, 520px); height: min(34%, 72vw); transform: translate(-50%, -50%); border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 100vmax #0006; pointer-events: none; }
 .mira.ok, .mira.ya { border-color: #4be08a; }
 .mira.otro, .mira.desconocido { border-color: #ffc04d; }
+.ubicacion { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--fondo, #0000000d); font-weight: 600; }
+.ubicacion b { padding: 2px 8px; border-radius: 6px; background: var(--marca); color: #fff; font-size: 1.15rem; }
+.elegir-lab { display: grid; gap: 6px; max-height: 40vh; overflow: auto; }
+.elegir-lab button { justify-content: flex-start; text-align: left; font-weight: 500; }
+.elegir-lab b { min-width: 2.6em; }
+.escanear-todo { min-height: 58px; font-size: 1.1rem; }
 .visor-error { position: relative; margin: auto; padding: 24px; max-width: 34em; text-align: center; font-size: 1.05rem; }
 .hoja { position: relative; display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 720px; margin: auto auto 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); border-radius: 14px 14px 0 0; background: var(--papel); color: var(--tinta); }
 .visor-error + .hoja { margin-top: 0; }
@@ -125,3 +131,9 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 .conexion { display: flex; flex-direction: column; gap: 12px; }
 .conexion h2 { margin-top: 0; }
 .descargando { display: grid; place-items: center; height: 100%; color: var(--tenue); font-size: .8rem; }
+.reparto { border: 1px solid var(--linea); border-radius: 8px; background: var(--papel); }
+.reparto summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 6px 12px; cursor: pointer; }
+.reparto summary span { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reparto ul { display: grid; gap: 6px; margin: 0; padding: 0 12px 10px; list-style: none; font-size: .92rem; }
+.reparto li { display: flex; justify-content: space-between; gap: 8px; }
+.resultado ul { text-align: left; }
