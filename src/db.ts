@@ -10,8 +10,11 @@ export interface Bien extends FilaBien, Sinc {
   id: string
   clave: string
   labId: string
-  /** 'lista' = vino del Excel de Patrimonio; 'manual' = registrado en el recorrido. */
-  origen: 'lista' | 'manual'
+  /**
+   * 'lista' = vino de una lista; 'manual' = registrado en el recorrido; 'excluido' = ya no figura en la última
+   * lista de Patrimonio: no cuenta ni se muestra, pero se conserva por si vuelve.
+   */
+  origen: 'lista' | 'manual' | 'excluido'
   campaniaId: string
   creado: number
 }
@@ -96,7 +99,8 @@ export async function buscarPorCodigo(codigo: string, labId?: string): Promise<B
   const clave = claveCodigo(codigo)
   if (!clave) return undefined
   const hallados = await db.bienes.where('clave').equals(clave).toArray()
-  return hallados.find((b) => b.labId === labId) ?? hallados[0]
+  const vigentes = hallados.filter((b) => b.origen !== 'excluido')
+  return vigentes.find((b) => b.labId === labId) ?? vigentes[0] ?? hallados[0]
 }
 
 /** Busca el bien de una lectura (QR o código escrito) y el laboratorio que indica la etiqueta, si lo indica. */
@@ -131,8 +135,9 @@ export async function guardarBien(datos: FilaBien & { id?: string; labId: string
   const clave = claveCodigo(codigo)
   const previo = datos.id ? await db.bienes.get(datos.id) : undefined
   const id = datos.id ?? (clave && !(await db.bienes.get(`b-${clave}`)) ? `b-${clave}` : nuevoId())
+  const nuevo = { origen: 'manual' as const, campaniaId: (await campaniaActual()).id, creado: Date.now() }
   const bien = local<Bien>({
-    ...(previo ?? { origen: 'manual' as const, campaniaId: (await campaniaActual()).id, creado: Date.now() }),
+    ...(previo?.origen === 'excluido' ? { ...previo, ...nuevo } : previo ?? nuevo),
     ...datos, id, codigo, clave,
   })
   await db.bienes.put(bien)
@@ -171,6 +176,10 @@ export async function importarBienes(labId: string, filas: FilaBien[]): Promise<
         ids.add(id)
         guardar.push(local<Bien>({ ...f, id, clave, labId, origen: 'lista', campaniaId, creado: Date.now() + i }))
         r.nuevos++
+      } else if (previo.origen === 'excluido') {
+        const datos = Object.fromEntries(Object.entries(f).filter(([, v]) => v))
+        guardar.push({ ...previo, ...datos, labId, origen: 'lista', ...cambiado() })
+        r.nuevos++
       } else if (previo.labId !== labId) {
         r.enOtroLab.push(f.codigo)
       } else {
@@ -188,7 +197,7 @@ export async function importarBienes(labId: string, filas: FilaBien[]): Promise<
 
 /**
  * Aplica una lista, sea la oficial de Patrimonio o la propia con más detalle (ver TipoLista).
- * No borra nada; los campos vacíos de la lista no borran lo que se había anotado.
+ * No borra nada: lo que la oficial ya no trae queda como 'excluido', y sus campos vacíos no pisan lo anotado.
  */
 export async function actualizarConLista(filas: FilaDestino[], tipo: TipoLista): Promise<Plan> {
   return db.transaction('rw', [db.bienes, db.verificaciones, db.campanias], async () => {
@@ -207,6 +216,7 @@ export async function actualizarConLista(filas: FilaDestino[], tipo: TipoLista):
       guardar.set(previo.id, { ...previo, ...campos, labId, origen: tipo === 'patrimonio' ? 'lista' : previo.origen, clave: claveCodigo(campos.codigo ?? previo.codigo), ...cambiado() })
     }
     for (const b of plan.adoptados) if (!guardar.has(b.id)) guardar.set(b.id, { ...b, origen: 'lista', ...cambiado() })
+    for (const b of plan.ausentes) guardar.set(b.id, { ...b, origen: 'excluido', ...cambiado() })
     await db.bienes.bulkPut([...guardar.values()])
     for (const { previo, labId } of plan.movidos) await seguirTraslado(previo.id, previo.labId, labId)
     return plan

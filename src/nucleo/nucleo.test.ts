@@ -101,7 +101,7 @@ describe('lista actualizada', () => {
   }
   const reg = (id: string, extra: Partial<Bien> = {}) => { const b = bien(id, extra); return { ...b, clave: claveCodigo(b.codigo) } }
   it('separa nuevos, cambios, traslados, adoptados, ausentes e iguales', () => {
-    const r = [reg('1'), reg('2'), reg('3'), reg('4', { origen: 'manual' }), reg('5'), reg('6', { labId: 'b' })]
+    const r = [reg('1'), reg('2', { estado: '' }), reg('3'), reg('4', { origen: 'manual' }), reg('5'), reg('6', { labId: 'b' })]
     const p = planificar(r, [fila(r[0]), fila(r[1], 'a', { estado: 'MALO', marca: '' }), fila(r[2], 'b'), fila(r[3]), fila(reg('9'))])
     expect(p.iguales).toBe(1)
     expect(p.cambios.map((c) => [c.previo.id, c.campos])).toEqual([['2', { estado: 'MALO' }]])
@@ -114,10 +114,16 @@ describe('lista actualizada', () => {
   it('la lista de Patrimonio respeta la descripción propia y la propia no mueve ni da faltantes', () => {
     const r = [reg('1', { descripcion: 'COCINA A GAS CON HORNO' }), reg('2')]
     const p = planificar(r, [fila(r[0], 'a', { descripcion: 'COCINA A GAS', estado: '' }), fila(r[1])])
-    expect([p.cambios.length, p.iguales, p.conservadas.map((c) => c.lista)]).toEqual([0, 2, ['COCINA A GAS']])
+    expect([p.cambios.length, p.iguales, p.conservados.map((c) => c.campos)]).toEqual([0, 2, [{ descripcion: 'COCINA A GAS' }]])
+    const q = planificar([reg('3', { estado: 'BUENO', marca: 'Sin marca', modelo: '', serie: 'ab-1' })], [fila(reg('3'), 'a', { estado: 'REGULAR', marca: 'HP', modelo: 'X1', serie: 'AB 1' })])
+    expect([q.cambios[0].campos, q.conservados[0].campos]).toEqual([{ marca: 'HP', modelo: 'X1' }, { estado: 'REGULAR' }])
     const d = planificar(r, [fila(r[0], 'b', { descripcion: 'COCINA', estado: 'MALO' })], 'detalle')
     expect(d.cambios[0].campos).toEqual({ descripcion: 'COCINA', estado: 'MALO' })
     expect([d.movidos.length, d.ausentes.length]).toEqual([0, 0])
+  })
+  it('un bien excluido vuelve si la lista lo trae y no se da por ausente otra vez', () => {
+    const p = planificar([reg('1', { origen: 'excluido' }), reg('2', { origen: 'excluido' })], [fila(reg('1'))])
+    expect([p.adoptados.map((b) => b.id), p.nuevos.length, p.ausentes.length]).toEqual([['1'], 0, 0])
   })
   it('avisa de un bien que parece reetiquetado', () => {
     const r = [reg('1', { serie: 'SN-4401' }), reg('2')]

@@ -31,7 +31,7 @@ describe('servidor en Google Sheets', () => {
       accion: 'sincronizar', clave: k, desde: 0, cambios: {
         labs: [fila('lab-101', 0, { numero: '101' }), fila('lab-104', 0, { numero: '104' })],
         campanias: [fila('inv-2026', 0, { nombre: 'Inventario 2026', creada: 1 })],
-        bienes: [fila('b-1', 1, { labId: 'lab-101', descripcion: 'Torno', origen: 'lista', creado: 1 }), fila('b-2', 1, { labId: 'lab-101', descripcion: 'Fresa', origen: 'lista', creado: 2 })],
+        bienes: [fila('b-1', 1, { labId: 'lab-101', descripcion: 'Torno', origen: 'lista', creado: 1 }), fila('b-2', 1, { labId: 'lab-101', descripcion: 'Fresa', origen: 'lista', creado: 2 }), fila('b-3', 1, { labId: 'lab-101', descripcion: 'Baja', origen: 'excluido', creado: 3 })],
         verificaciones: [fila('inv-2026|b-1', 1, { campaniaId: 'inv-2026', bienId: 'b-1', labId: 'lab-104', fecha: 1 })],
       },
     })

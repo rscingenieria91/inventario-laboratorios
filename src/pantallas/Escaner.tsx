@@ -8,7 +8,7 @@ import { listaDeLaHoja, useSincronizacion } from '../sinc'
 import { Etiqueta, Icono } from './comunes'
 
 type Resultado =
-  | { tipo: 'ok' | 'ya' | 'otro'; bien: Bien }
+  | { tipo: 'ok' | 'ya' | 'otro' | 'fuera'; bien: Bien }
   | { tipo: 'desconocido'; codigo: string; labEtiqueta?: Lab; ambiente: string }
 
 /**
@@ -45,6 +45,10 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
       pausa.current = true
       avisar('alerta')
       setRes({ tipo: 'desconocido', codigo: r.codigo, labEtiqueta: r.labEtiqueta, ambiente: r.ambiente })
+    } else if (bien.origen === 'excluido') {
+      pausa.current = true
+      avisar('alerta')
+      setRes({ tipo: 'fuera', bien })
     } else if (await db.verificaciones.get(`${(await campaniaActual()).id}|${bien.id}`)) {
       setRes({ tipo: 'ya', bien })
     } else if (!general && bien.labId !== labId) {
@@ -223,6 +227,18 @@ export default function Escaner({ labId = '' }: { labId?: string }) {
             <div className="fila">
               <button onClick={seguir}>Ignorar</button>
               <button className="principal" onClick={async () => { await marcarPresente(res.bien, labId, 'escaneo'); avisar('ok'); pausa.current = false; setRes({ tipo: 'ok', bien: res.bien }) }}>Está aquí</button>
+            </div>
+          </>
+        )}
+        {res?.tipo === 'fuera' && (
+          <>
+            <h2 className="desconocido">No figura en la lista de Patrimonio</h2>
+            <p>{res.bien.descripcion}</p>
+            <Etiqueta codigo={res.bien.codigo} />
+            <p className="nota">Estaba en una lista anterior del {labDe(res.bien.labId)?.numero}, pero no en la última. No se cuenta en el inventario.</p>
+            <div className="fila">
+              <button onClick={() => registrar(res.bien.codigo, labId || res.bien.labId)}>Incluirlo</button>
+              <button className="principal" onClick={seguir}>Siguiente</button>
             </div>
           </>
         )}

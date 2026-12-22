@@ -198,7 +198,7 @@ legend { padding: 0 0 4px; font-weight: 600; font-size: .92rem; }
 @keyframes enfocar { 50% { transform: translate(-50%, -50%) scale(.9); border-color: #ffe27a; } }
 .mira.enfocando { animation: enfocar .8s ease; }
 .mira.ok, .mira.ya { border-color: #4be08a; }
-.mira.otro, .mira.desconocido { border-color: #ffc04d; }
+.mira.otro, .mira.fuera, .mira.desconocido { border-color: #ffc04d; }
 .ubicacion { display: flex; align-items: center; gap: 10px; margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--marca-f); font-weight: 600; }
 .ubicacion b { padding: 2px 8px; border-radius: 7px; background: var(--marca); color: #fff; font-size: 1.15rem; }
 .elegir-lab { display: grid; gap: 6px; max-height: 40vh; overflow: auto; }

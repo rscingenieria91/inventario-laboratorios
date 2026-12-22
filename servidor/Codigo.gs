@@ -167,7 +167,8 @@ function actualizarVista_() {
   const num = (id) => (labs[id] ? labs[id].numero : '?')
   const fecha = (t) => Utilities.formatDate(new Date(t), ZONA, 'dd/MM/yyyy HH:mm')
 
-  const filas = tabla_('bienes').filas
+  // 'excluido': ya no figura en la última lista de Patrimonio.
+  const filas = tabla_('bienes').filas.filter((b) => b.origen !== 'excluido')
     .sort((a, b) => num(a.labId).localeCompare(num(b.labId)) || a.creado - b.creado)
     .map((b) => {
       const v = ver[b.id]

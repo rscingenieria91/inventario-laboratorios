@@ -5,7 +5,7 @@ import type { FilaBien } from './importar'
 export interface FilaDestino { bien: FilaBien; labId: string }
 export interface Cambio { previo: Bien; labId: string; campos: Partial<FilaBien> }
 /**
- * 'patrimonio': lista oficial. Manda en qué bienes existen y en qué laboratorio están.
+ * 'patrimonio': lista oficial. Manda en qué bienes existen y en qué laboratorio están; del resto solo completa lo vacío.
  * 'detalle': lista propia. Manda en descripción, estado, marca, uso…; no mueve bienes ni da por faltantes a los que no trae.
  */
 export type TipoLista = 'patrimonio' | 'detalle'
@@ -21,13 +21,15 @@ export interface Plan {
   ausentes: Bien[]
   /** Un bien nuevo y uno ausente que parecen el mismo: quizá se le cambió la etiqueta. */
   parecidos: { antes: Bien; ahora: FilaDestino }[]
-  /** Descripciones propias que se mantienen aunque Patrimonio diga otra cosa. */
-  conservadas: { previo: Bien; lista: string }[]
+  /** Datos registrados que se mantienen aunque Patrimonio diga otra cosa (en `campos`, lo que dice la lista). */
+  conservados: { previo: Bien; campos: Partial<FilaBien> }[]
   iguales: number
 }
 
 export const CAMPOS: (keyof FilaBien)[] = ['codigo', 'descripcion', 'estado', 'marca', 'modelo', 'serie', 'uso', 'observaciones']
 const plano = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s\-:.,]+/g, ' ').trim().toUpperCase()
+/** «Sin marca», «S/M», «No registrado»… equivalen a no tener el dato. */
+const vacio = (t: string) => /^(|S ?\/ ?[MSN]|SIN (MARCA|MODELO|SERIE)|NO REGISTRAD[OA])$/.test(plano(t))
 const serie = (t: string) => { const s = claveCodigo(t); return s.length >= 4 && /\d/.test(s) ? s : '' }
 
 /** Compara la lista con lo registrado, sin guardar nada. */
@@ -36,7 +38,7 @@ export function planificar(registrados: Bien[], filas: FilaDestino[], tipo: Tipo
   const porClave = new Map(registrados.filter((b) => b.clave).map((b) => [b.clave, b]))
   const sinCodigo = registrados.filter((b) => !b.clave)
   const vistos = new Set<string>()
-  const p: Plan = { nuevos: [], cambios: [], movidos: [], adoptados: [], ausentes: [], parecidos: [], conservadas: [], iguales: 0 }
+  const p: Plan = { nuevos: [], cambios: [], movidos: [], adoptados: [], ausentes: [], parecidos: [], conservados: [], iguales: 0 }
   for (const fila of filas) {
     const { bien: f, labId } = fila
     const clave = claveCodigo(f.codigo)
@@ -47,9 +49,12 @@ export function planificar(registrados: Bien[], filas: FilaDestino[], tipo: Tipo
     }
     if (!previo) { p.nuevos.push(fila); continue }
     vistos.add(previo.id)
-    const campos: Partial<FilaBien> = Object.fromEntries(CAMPOS.filter((k) => f[k] && f[k] !== previo[k]
-      && !(oficial && k === 'descripcion' && previo.descripcion)).map((k) => [k, f[k]]))
-    if (oficial && previo.descripcion && plano(f.descripcion) !== plano(previo.descripcion)) p.conservadas.push({ previo, lista: f.descripcion })
+    const elegir = (ks: (keyof FilaBien)[]): Partial<FilaBien> => Object.fromEntries(ks.map((k) => [k, f[k]]))
+    const distintos = CAMPOS.filter((k) => f[k] && f[k] !== previo[k])
+    const seMantiene = (k: keyof FilaBien) => oficial && k !== 'codigo' && !vacio(previo[k])
+    const campos = elegir(distintos.filter((k) => !seMantiene(k) && !(oficial && vacio(f[k]))))
+    const otros = distintos.filter((k) => seMantiene(k) && !vacio(f[k]) && plano(f[k]) !== plano(previo[k]))
+    if (otros.length) p.conservados.push({ previo, campos: elegir(otros) })
     const cambio = { previo, labId: oficial ? labId : previo.labId, campos }
     const movido = cambio.labId !== previo.labId
     const adoptado = oficial && previo.origen !== 'lista'

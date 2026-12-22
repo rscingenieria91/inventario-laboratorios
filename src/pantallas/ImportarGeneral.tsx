@@ -18,11 +18,13 @@ function Cambios({ plan, num }: { plan: Plan; num: (id: string) => string }) {
   const cod = (c: string) => c || 'sin código'
   const grupos: { titulo: string; nota?: string; alerta?: boolean; items: string[] }[] = [
     { titulo: 'Nuevos', items: plan.nuevos.map((n) => `${num(n.labId)}: ${n.bien.descripcion} (${cod(n.bien.codigo)})`) },
+    { titulo: 'Vuelven al inventario', items: plan.adoptados.filter((b) => b.origen === 'excluido').map((b) => `${b.descripcion} (${cod(b.codigo)})`) },
     { titulo: 'Con datos distintos', nota: 'Quedan los datos de la lista.', items: plan.cambios.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). ` +
       Object.entries(c.campos).map(([k, v]) => `${CAMPO[k as keyof FilaBien]}: ${c.previo[k as keyof FilaBien] || 'vacío'} → ${v}`).join('; ')) },
-    { titulo: 'Descripciones tuyas que se mantienen', nota: 'Patrimonio las escribe distinto; queda la tuya.', items: plan.conservadas.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). En la lista: ${c.lista}`) },
+    { titulo: 'Datos tuyos que se mantienen', nota: 'Patrimonio dice otra cosa; queda lo que ya estaba registrado.', items: plan.conservados.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}). En la lista: ` +
+      Object.entries(c.campos).map(([k, v]) => `${CAMPO[k as keyof FilaBien]}: ${v}`).join('; ')) },
     { titulo: 'Cambian de laboratorio', items: plan.movidos.map((c) => `${c.previo.descripcion} (${cod(c.previo.codigo)}): del ${num(c.previo.labId)} al ${num(c.labId)}`) },
-    { titulo: 'Ya no figuran en la lista', nota: 'Se conservan. Si alguno se dio de baja, elimínalo desde su ficha.', items: plan.ausentes.map((b) => `${num(b.labId)}: ${b.descripcion} (${cod(b.codigo)})`) },
+    { titulo: 'Ya no figuran en la lista', nota: 'Quedan fuera del inventario: no se cuentan ni aparecen en las listas. Si una lista futura los trae, vuelven con todos sus datos.', items: plan.ausentes.map((b) => `${num(b.labId)}: ${b.descripcion} (${cod(b.codigo)})`) },
     { titulo: 'Posibles duplicados', alerta: true, nota: 'Uno nuevo y uno que ya no figura parecen el mismo bien. Quizá se le cambió el código.',
       items: plan.parecidos.map((x) => `${x.antes.descripcion}: antes ${cod(x.antes.codigo)}, ahora ${cod(x.ahora.bien.codigo)}`) },
   ]
@@ -84,8 +86,9 @@ export default function ImportarGeneral() {
   const [destinoSin, setDestinoSin] = useState('')
   const [listo, setListo] = useState<Plan | null>(null)
   const { ocupado, error, correr } = useTarea()
-  const reparto = useMemo(() => (inv && hojas.length ? repartir(hojas, inv.labs, inv.bienes) : null), [hojas, inv])
+  const reparto = useMemo(() => (inv && hojas.length ? repartir(hojas, inv.labs, [...inv.bienes, ...inv.fuera]) : null), [hojas, inv])
   if (!inv) return null
+  const todos = [...inv.bienes, ...inv.fuera]
 
   const abrir = (f?: File) => f && correr(async () => {
     setHojas([]); setListo(null); setDestinoSin('')
@@ -105,7 +108,7 @@ export default function ImportarGeneral() {
     ...filas.filter((f) => f.lab).map((f) => ({ bien: f.bien, labId: f.lab!.id })),
     ...(destinoSin ? sinUbicacion.map((f) => ({ bien: f.bien, labId: destinoSin })) : []),
   ]
-  const plan = aCargar.length ? planificar(inv.bienes, aCargar, reparto!.tipo) : null
+  const plan = aCargar.length ? planificar(todos, aCargar, reparto!.tipo) : null
   const otrosAmbientes = [...new Set(otros.map((f) => f.ubicacion))]
 
   return (
@@ -130,7 +133,7 @@ export default function ImportarGeneral() {
             {error && <p className="aviso mal" role="alert">{error}</p>}
             {reparto && (
               <>
-                <p className="aviso ok">{reparto.tipo === 'patrimonio' ? 'Es una lista de Patrimonio: tus detalles y descripciones se mantienen.' : 'Es una lista propia: completa los datos y no mueve bienes de laboratorio.'}</p>
+                <p className="aviso ok">{reparto.tipo === 'patrimonio' ? 'Es una lista de Patrimonio: completa los datos vacíos y mantiene los tuyos.' : 'Es una lista propia: completa los datos y no mueve bienes de laboratorio.'}</p>
                 <ul className="lista">
                   {porLab.map(({ lab, filas: fs }) => (
                     <li key={lab.id}><details className="reparto"><summary><b>{lab.numero}</b> {lab.nombre}<span>{fs.length}</span></summary>

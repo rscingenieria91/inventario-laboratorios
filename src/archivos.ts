@@ -25,7 +25,7 @@ const hoy = () => new Date().toLocaleDateString('sv')
 export async function exportarExcel(labId?: string) {
   const labs = (await db.labs.orderBy('numero').toArray()).filter((l) => !labId || l.id === labId)
   const ids = new Set(labs.map((l) => l.id))
-  const bienes = (await db.bienes.toArray()).filter((b) => ids.has(b.labId))
+  const bienes = (await db.bienes.toArray()).filter((b) => ids.has(b.labId) && b.origen !== 'excluido')
   const fotos: DatosReporte['fotos'] = new Map()
   for (const b of bienes) {
     const f = await db.fotos.where('bienId').equals(b.id).filter((x) => !!x.imagen).first()

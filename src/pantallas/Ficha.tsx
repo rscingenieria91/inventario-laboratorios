@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type InputHTMLAttributes } from 'react'
 import { useInventario, type Inventario } from '../datos'
 import { borrar, buscarPorCodigo, db, eliminarBien, guardarBien, local, marcarPresente, nuevoId, quitarPresente, type Foto } from '../db'
 import { reducir } from '../imagen'
+import { claveCodigo } from '../nucleo/codigos'
 import type { FilaBien } from '../nucleo/importar'
 import { volver } from '../ruta'
 import { Barra, Icono, Marca, useTarea } from './comunes'
@@ -34,7 +35,7 @@ function Imagen({ blob, alt }: { blob?: Blob; alt: string }) {
 function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }: Props & { inv: Inventario }) {
   const bien = inv.bienes.find((b) => b.id === bienId)
   const [d, setD] = useState<FilaBien & { labId: string }>(() => {
-    const { descripcion = '', estado = 'BUENO', marca = '', modelo = '', serie = '', uso = '', observaciones = '' } = bien ?? {}
+    const { descripcion = '', estado = 'BUENO', marca = '', modelo = '', serie = '', uso = '', observaciones = '' } = bien ?? inv.fuera.find((b) => codigo && b.clave === claveCodigo(codigo)) ?? {}
     return { codigo: bien?.codigo ?? codigo, descripcion, estado, marca, modelo, serie, uso, observaciones, labId: bien?.labId ?? labId }
   })
   // Las fotos se escriben en la base recién al guardar.
@@ -61,9 +62,10 @@ function Formulario({ inv, bienId, labId = '', codigo = '', metodo = 'manual' }:
   const guardar = () => correr(async () => {
     if (!d.descripcion.trim()) throw new Error('Escribe el nombre o tipo de activo.')
     const otro = await buscarPorCodigo(d.codigo, d.labId)
-    if (otro && otro.id !== bienId) throw new Error(`Ese código ya lo tiene «${otro.descripcion}».`)
+    const recuperado = !bienId && otro?.origen === 'excluido' ? otro.id : undefined
+    if (otro && otro.origen !== 'excluido' && otro.id !== bienId) throw new Error(`Ese código ya lo tiene «${otro.descripcion}».`)
     await db.transaction('rw', [db.bienes, db.fotos, db.verificaciones, db.campanias, db.eliminados], async () => {
-      const b = await guardarBien({ ...d, descripcion: d.descripcion.trim(), id: bienId })
+      const b = await guardarBien({ ...d, descripcion: d.descripcion.trim(), id: bienId ?? recuperado })
       await borrar('fotos', quitadas)
       await db.fotos.bulkAdd(nuevas.map((f) => local<Foto>({ ...f, bienId: b.id, fecha: Date.now() })))
       if (!bienId) await marcarPresente(b, d.labId, metodo)
